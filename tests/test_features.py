@@ -200,7 +200,7 @@ def test_say_where():
 
 
 def test_resolve_person_ignores_spaces_from_speech():
-    from custom_components.better_assistant.core.features import resolve_person
+    from core.features import resolve_person
     people = [("person.moonbeamwizard", "moonbeamwizard", []), ("person.riley", "Riley", [])]
     assert resolve_person("moon beam wizard", people) == ("person.moonbeamwizard", None)
     assert resolve_person("moon-beam wizard", people) == ("person.moonbeamwizard", None)
