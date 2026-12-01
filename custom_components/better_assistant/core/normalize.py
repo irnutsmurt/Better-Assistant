@@ -32,6 +32,7 @@ _REWRITES = [
     (re.compile(r"\bwhich time\b", re.I), "what time"),
     (re.compile(r"\b(?:telephone|mobile phone|mobile|cell ?phone|smartphone)\b", re.I), "phone"),
     (re.compile(r"\b(?:air condition(?:er|ing)?|aircon|a\.c\.|a c)\b", re.I), "ac"),
+    (re.compile(r"co₂|\bc\.? ?[o0]\.? ?(?:2|two)\b\.?|\bc-o-2\b", re.I), "co2"),   # "C.O.2", "CO₂", "C02"
     (re.compile(r"\bheating\b", re.I), "heat"),
     (re.compile(r"\bmore early\b", re.I), "earlier"),
     (re.compile(r"\bmore late\b", re.I), "later"),

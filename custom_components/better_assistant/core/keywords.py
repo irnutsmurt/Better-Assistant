@@ -25,7 +25,8 @@ SENTENCES = Path(__file__).resolve().parent.parent / "sentences"
 LIST_SLOT = {"area": "area", "light_target": "light_target", "music_target": "music_target", "tv": "tv",
              "tv_source": "source", "tv_app": "app", "camera": "camera", "place": "place",
              "bed_preset": "preset", "climate_mode": "mode", "climate_preset": "preset",
-             "battery_thing": "thing", "calendar": "calendar", "cal_range": "range", "person": "person"}
+             "battery_thing": "thing", "calendar": "calendar", "cal_range": "range", "person": "person",
+             "reading": "reading", "reading_area": "area"}
 _NUMBER = re.compile(r"\b(\d{1,3})\b")
 _TIME = re.compile(r"\b\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm)?\b|\b(?:noon|midnight)\b", re.I)
 

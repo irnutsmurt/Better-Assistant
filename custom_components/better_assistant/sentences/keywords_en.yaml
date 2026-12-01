@@ -227,6 +227,7 @@ rules:
   - {intent: BatteryOne, need: [battery, '@battery_thing'], avoid: [phone]}
   - {intent: BatteryLow, need: [battery, low], avoid: [phone, '@battery_thing']}
   - {intent: BatteryAll, need: [battery, '!low', '!phone'], avoid: ['@battery_thing', car], priority: -1}
+  - {intent: ReadingQuery, need: ['@reading'], avoid: [start, remove, play, show, light, tv, alarm, battery], priority: -1}
   - {intent: HealthReport, need: [everything_ok], avoid: [battery, alarm, music, light, tv, bed, me, reminder, calendar, camera, outside]}
 
   # ---------------------------------------------------------------- modes (questions only)

@@ -389,6 +389,13 @@ intents:
       - sentences:
           - "(what's|what is|how is|how's) [the] battery (on|of|in) my phone"
           - "how much battery (does my phone have|is left on my phone)"
+  ReadingQuery:
+    data:
+      - sentences:
+          - "(what's|what is|whats|how's|how is|hows|check|tell me|give me|get|read|show me) [the] [{reading_area:area}] {reading} [level|levels|reading|readings|number] [like|looking|doing|at|now|right now|today] [(in|on|for) [the] ({reading_area:area}|here|house|home)] [like|right now|now]"
+          - "how much {reading} is (there|in here|in [the] house|in [the] {reading_area:area}) [right now]"
+          - "(is|are) [the] [{reading_area:area}] {reading} [level|levels] [too] (ok|okay|good|bad|high|low|alright|all right|fine|safe) [(in|on) [the] ({reading_area:area}|here|house)] [right now]"
+          - "[the] [{reading_area:area}] {reading} [level|levels|reading] [(in|on) [the] ({reading_area:area}|here|house)] [please]"
 
   # ------------------------------------------------------------------ guest and night mode
   GuestOn:
@@ -487,6 +494,87 @@ lists:
     values: []
   door:
     values: []
+  reading_area:
+    values: []
+  # what a reading is called -> its kind (house.py / core/devices.py); speech-to-text's spellings of CO2 too
+  reading:
+    values:
+      - in: "co2"
+        out: co2
+      - in: "co 2"
+        out: co2
+      - in: "c o 2"
+        out: co2
+      - in: "c o two"
+        out: co2
+      - in: "co two"
+        out: co2
+      - in: "cee oh two"
+        out: co2
+      - in: "see oh two"
+        out: co2
+      - in: "c02"
+        out: co2
+      - in: "c 02"
+        out: co2
+      - in: "c 0 2"
+        out: co2
+      - in: "carbon dioxide"
+        out: co2
+      - in: "humidity"
+        out: humidity
+      - in: "humidity level"
+        out: humidity
+      - in: "moisture"
+        out: humidity
+      - in: "pm2.5"
+        out: pm25
+      - in: "pm 2.5"
+        out: pm25
+      - in: "pm25"
+        out: pm25
+      - in: "pm 25"
+        out: pm25
+      - in: "pm two point five"
+        out: pm25
+      - in: "fine dust"
+        out: pm25
+      - in: "dust"
+        out: pm25
+      - in: "particulates"
+        out: pm25
+      - in: "particles"
+        out: pm25
+      - in: "particulate matter"
+        out: pm25
+      - in: "voc"
+        out: voc
+      - in: "vocs"
+        out: voc
+      - in: "v o c"
+        out: voc
+      - in: "v o c s"
+        out: voc
+      - in: "voc index"
+        out: voc
+      - in: "volatile organic compounds"
+        out: voc
+      - in: "carbon monoxide"
+        out: co
+      - in: "co level"
+        out: co
+      - in: "air"
+        out: air
+      - in: "air quality"
+        out: air
+      - in: "air quality index"
+        out: air
+      - in: "aqi"
+        out: air
+      - in: "the air"
+        out: air
+      - in: "air in here"
+        out: air
   cal_range:
     values:
       - today

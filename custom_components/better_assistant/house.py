@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from .const import EXTRA_FIELDS, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, HA_AGENT_ID, OPT_FEATURES, OPT_SETTINGS
 from .core.calendar import day_range, parse_event, say_events, say_next
 from .core.devices import (
+    AIR_KINDS,
     HELP_TOPICS,
     adjust_target,
     app_words,
@@ -31,6 +32,7 @@ from .core.devices import (
     in_window,
     is_heating_answer,
     preset_words,
+    reading_kind,
     restore_action,
     round_to_step,
     say_batteries,
@@ -39,6 +41,7 @@ from .core.devices import (
     say_help,
     say_lights_on,
     say_outside,
+    say_reading,
     say_sleep,
     say_tv,
     side_of,
@@ -200,6 +203,7 @@ class HouseSkills:
         lists["battery_thing"] = {battery_name(self._friendly(e)): e for e in self._battery_entities()}
         lists["help_topic"] = dict(HELP_TOPICS)
         lists["door"] = self.door_names()
+        lists["reading_area"] = [n for area_id in self._readings() if area_id for n in self._area_names(area_id)]
         return lists
 
     # ------------------------------------------------------------ shared
@@ -984,6 +988,46 @@ class HouseSkills:
             return f"The {battery_name(st.name) or st.name} battery is at {round(float(st.state))} percent."
         except ValueError:
             return f"I can't read the {battery_name(st.name)} battery right now."
+
+    # ------------------------------------------------------------ air and room readings
+    def _readings(self) -> dict[str, dict[str, float]]:
+        """Room -> {reading kind: value} from the house's CO2, humidity, dust and VOC sensors (visible,
+        working ones with a room; the first sensor of a kind in a room wins)."""
+        ents = er.async_get(self.hass)
+        out: dict[str, dict[str, float]] = {}
+        for st in self.hass.states.async_all("sensor"):
+            reg = ents.async_get(st.entity_id)
+            if reg and (reg.hidden_by or reg.entity_category):
+                continue
+            kind = reading_kind(st.attributes.get("device_class"), st.name)
+            area = self._entity_area(st.entity_id) if kind else None
+            if not area:
+                continue
+            try:
+                out.setdefault(area, {}).setdefault(kind, float(st.state))
+            except ValueError:
+                continue
+        return out
+
+    async def _h_reading_query(self, slots, user_input) -> str:
+        """"what's the CO2", "how's the air in the bedroom", "humidity in the garage": the asker's room
+        when it has that reading, else every room that does."""
+        kind = slots.get("reading") or "air"
+        kinds = AIR_KINDS if kind == "air" else (kind,)
+        found = self._readings()
+        has = lambda area: any(k in found.get(area, {}) for k in kinds)    # noqa: E731
+        everywhere = [(self._area_name(a), v) for a, v in found.items() if has(a)]
+        if slots.get("area"):
+            spoken = slots["area"].lower()
+            area = next((a for a in found if spoken in self._area_names(a)), None)
+            if area and has(area):
+                return say_reading(kind, [(self._area_name(area), found[area])])
+            if everywhere:
+                return f"There's no sensor for that in the {spoken}. " + say_reading(kind, everywhere)
+        here = self._sat_area(user_input)
+        if here and has(here):
+            return say_reading(kind, [(self._area_name(here), found[here])])
+        return say_reading(kind, everywhere)
 
     async def _h_battery_phone(self, slots, user_input) -> str:
         person = self.speaker_person(user_input)
