@@ -442,3 +442,73 @@ def say_tv(name: str, readings: list[dict]) -> str:
     if any(r.get("state") == "playing" for r in live) and app:
         return f"{cap} is playing something on {app}, but it isn't saying what."
     return f"There's nothing playing on {tv}." + (f" {app} is open." if app else "")
+
+
+# ------------------------------------------------------------------ air and room readings
+# What "how's the air" covers, in the order it's said.
+AIR_KINDS = ("co2", "pm25", "voc")
+_READING_CLASSES = {"carbon_dioxide": "co2", "humidity": "humidity", "pm25": "pm25", "carbon_monoxide": "co",
+                    "volatile_organic_compounds": "voc", "volatile_organic_compounds_parts": "voc"}
+_READING_NAMES = [(re.compile(r"\bco2\b|carbon dioxide", re.I), "co2"), (re.compile(r"\bvoc\b", re.I), "voc"),
+                  (re.compile(r"\bpm ?2[.,]?5\b", re.I), "pm25")]
+_READING_SAY = {"co2": "the CO2", "humidity": "the humidity", "pm25": "fine dust", "voc": "the VOC level",
+                "co": "carbon monoxide"}
+_READING_UNIT = {"co2": " parts per million", "humidity": " percent", "pm25": "", "voc": "", "co": " parts per million"}
+# (upper limit, grade): the first limit the value is under
+_GRADES = {"co2": [(800, "good"), (1000, "okay"), (1500, "high, so let some fresh air in"),
+                   (float("inf"), "very high, so open a window")],
+           "pm25": [(12.1, "good"), (35.5, "moderate"), (float("inf"), "high")],
+           "voc": [(150, "normal"), (250, "a bit high"), (float("inf"), "high, so let some fresh air in")],
+           "humidity": [(30, "dry"), (65, ""), (float("inf"), "humid")],
+           "co": [(9, ""), (float("inf"), "too high. Get some fresh air in now")]}
+
+
+def reading_kind(device_class: str | None, name: str) -> str | None:
+    """Which reading a sensor gives ("co2", "humidity", ...), from its device class or, for sensors without
+    one (AirGradient's VOC index), its name. Raw copies ("Humidity (raw, ÷10)") don't count."""
+    if re.search(r"\braw\b", name, re.I):
+        return None
+    if device_class in _READING_CLASSES:
+        return _READING_CLASSES[device_class]
+    if device_class:
+        return None
+    return next((kind for pattern, kind in _READING_NAMES if pattern.search(name)), None)
+
+
+def _grade(kind: str, value: float) -> str:
+    return next(g for limit, g in _GRADES.get(kind, [(float("inf"), "")]) if value < limit)
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _num(value: float) -> str:
+    return str(round(value))
+
+
+def say_reading(kind: str, rooms: list[tuple[str | None, dict[str, float]]]) -> str:
+    """kind: a reading or "air" (CO2, fine dust and VOCs together). rooms: (room name, {kind: value}),
+    the asker's room first; rooms without that reading are left out."""
+    kinds = AIR_KINDS if kind == "air" else (kind,)
+    rooms = [(r, v) for r, v in rooms if any(k in v for k in kinds)]
+    if not rooms:
+        return ("I don't have an air quality sensor." if kind == "air"
+                else f"I don't have a sensor for {_READING_SAY.get(kind, kind)}.")
+    where = lambda r: f" in the {r.lower()}" if r else ""
+    if kind == "air":
+        parts = []
+        for room, values in rooms[:3]:
+            said = [f"{_READING_SAY[k]} is {_num(values[k])}, {_grade(k, values[k])}" for k in AIR_KINDS if k in values]
+            text = "; ".join(said)
+            parts.append(f"In the {room.lower()}, {text}." if room else f"{_cap(text)}.")
+        return " ".join(parts)
+    unit = _READING_UNIT.get(kind, "")
+    if len(rooms) == 1:
+        room, values = rooms[0]
+        grade = _grade(kind, values[kind])
+        return (f"{_cap(_READING_SAY[kind])}{where(room)} is {_num(values[kind])}{unit}"
+                f"{', which is ' + grade if grade else ''}.")
+    said = [f"{_num(v[kind])}{unit if i == 0 else ''}{where(r)}" for i, (r, v) in enumerate(rooms[:5])]
+    listed = ", ".join(said[:-1]) + f" and {said[-1]}"
+    return f"{_cap(_READING_SAY[kind])} is {listed}."
