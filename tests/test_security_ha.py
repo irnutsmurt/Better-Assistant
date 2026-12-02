@@ -173,3 +173,96 @@ async def test_guest_hiding_without_passphrase_restores_exactly(house):
     assert exposure(house, GARAGE) is False
     await house.skills.set_guest(False)
     assert exposure(house, GARAGE) is True and exposure(house, LOCK) == "default"
+
+
+# ------------------------------------------------------------------ audit fixes (2026-12)
+async def test_no_passphrase_never_opens_a_door_hidden_from_assist(house):
+    # the lock is on Assist's default, which for locks is hidden: no passphrase must not mean "anyone, any lock"
+    reply = await say(house, "unlock the front door")
+    assert reply.startswith("Sorry, I can't open the front door by voice") and not opened(house)
+
+
+async def test_no_passphrase_never_opens_a_door_for_a_guest(house):
+    await house.skills.set_guest(True)
+    async_expose_entity(house.hass, "conversation", GARAGE, True)     # even if someone exposes it again
+    reply = await say(house, "open the garage door")
+    assert reply == "Sorry, I can't open the garage door while guest mode is on." and not opened(house)
+
+
+async def test_a_failed_door_call_is_not_reported_as_done(house):
+    async def broken(call):
+        raise RuntimeError("jammed")
+
+    house.hass.services.async_register("cover", "open_cover", broken)
+    house.hass.services.async_register("lock", "lock", broken)
+    assert await say(house, "open the garage door") == \
+        "Sorry, the garage door didn't open. Check it in Home Assistant."
+    assert await say(house, "lock the front door") == \
+        "Sorry, the front door didn't lock. Check it in Home Assistant."
+
+
+async def test_door_calls_carry_the_speakers_context(house):
+    seen = []
+
+    async def record(call):
+        seen.append(call.context.user_id)
+
+    house.hass.services.async_register("cover", "open_cover", record)
+    await say(house, "open the garage door")
+    assert seen == ["u1"]
+
+
+async def test_guest_switch_is_hidden_from_assist_while_it_needs_the_passphrase(house):
+    ents = er.async_get(house.hass)
+    switch = ents.async_get_or_create("switch", "better_assistant", "x_guest_mode",
+                                      suggested_object_id="better_assistant_guest_mode").entity_id
+    async_expose_entity(house.hass, "conversation", switch, True)
+    configure(house)
+    assert exposure(house, switch) is False          # "turn off guest mode" can't skip the passphrase via Assist
+    configure(house, require_guest=False)
+    assert exposure(house, switch) is True           # restored exactly
+
+
+async def test_guest_mode_hides_the_lists_from_assist(house):
+    ents = er.async_get(house.hass)
+    notes = ents.async_get_or_create("todo", "better_assistant", "x_notes",
+                                     suggested_object_id="better_assistant_notes").entity_id
+    async_expose_entity(house.hass, "conversation", notes, True)
+    await house.skills.set_guest(True)
+    assert exposure(house, notes) is False
+    await house.skills.set_guest(False)
+    assert exposure(house, notes) is True
+
+
+async def test_guest_mode_blocks_messages_and_cameras(house):
+    await house.skills.set_guest(True)
+    for intent_name in ("MessageRead", "CameraShow"):
+        assert house.skills.guest_blocks(intent_name)
+
+
+async def test_messages_for_one_person_are_not_read_to_a_longer_named_one(house):
+    house.hass.states.async_set("person.owner2", "home", {"friendly_name": "Owner Two", "user_id": "u2"})
+    house.skills.store.add_item("messages", "For Owner Two: dinner's in the oven", None, "for=person.owner2")
+    assert await house.skills._h_message_read({}, ui("read my messages")) == "No new messages."
+
+
+async def test_follow_up_belongs_to_the_request(house):
+    import asyncio
+    ask, other = asyncio.Event(), asyncio.Event()
+    results = {}
+
+    async def asks():                                 # a passphrase prompt on one speaker
+        house.skills.followup = False
+        house.skills.followup = True
+        ask.set()
+        await other.wait()
+        results["asks"] = house.skills.followup
+
+    async def answers():                              # a plain answer on another, finishing after it
+        house.skills.followup = False
+        await ask.wait()
+        results["answers"] = house.skills.followup
+        other.set()
+
+    await asyncio.gather(asyncio.create_task(asks()), asyncio.create_task(answers()))
+    assert results == {"asks": True, "answers": False}

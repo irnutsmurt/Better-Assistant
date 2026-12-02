@@ -19,7 +19,8 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import EXTRA_FIELDS, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, HA_AGENT_ID, OPT_FEATURES, OPT_SETTINGS
+from .const import (DOMAIN, EXTRA_FIELDS, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, HA_AGENT_ID, LISTS, OPT_FEATURES,
+                    OPT_SETTINGS)
 from .core.calendar import day_range, parse_event, say_events, say_next
 from .core.devices import (
     AIR_KINDS,
@@ -58,7 +59,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 GUEST_BLOCKED = {"CalendarList", "CalendarNext", "CalendarAdd", "NoteAdd", "NoteFind", "NoteRead", "NoteClear",
-                 "ReminderList", "ReminderCancel", "ReminderCancelAll", "BedQuery", "BedSleep"}
+                 "ReminderList", "ReminderCancel", "ReminderCancelAll", "BedQuery", "BedSleep",
+                 "MessageRead", "CameraShow"}
 GUEST_REPLY = "Sorry, that isn't available while guest mode is on."
 DOMAINS_IN_ROOM_ON = ("light", "switch")          # plus fans when the setting is on
 
@@ -1096,7 +1098,11 @@ class HouseSkills:
         if modes.get("guest") == on:
             return
         if on:
-            self.hide_from_assist(self.protected_doors(), "guest")
+            # the doors, and the notes, reminders and messages lists Home Assistant's own list commands would reach
+            ents = er.async_get(self.hass)
+            lists = [eid for key in LISTS
+                     if (eid := ents.async_get_entity_id("todo", DOMAIN, f"{self.entry.entry_id}_{key}"))]
+            self.hide_from_assist(self.protected_doors() + lists, "guest")
         else:
             self.unhide_from_assist("guest")
         modes["guest"] = on

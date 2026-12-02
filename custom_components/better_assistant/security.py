@@ -10,9 +10,11 @@ import logging
 import time
 from typing import Any
 
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 
-from .const import OPT_SECURITY
+from .const import DOMAIN, OPT_SECURITY
 from .core.security import Attempts, matches, normalize, say_not_heard, say_oneshot_help, say_wait, say_wrong
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +47,12 @@ class SecuritySkills:
             self.unhide_from_assist("voice_lock", keep=set(doors))
         else:
             self.unhide_from_assist("voice_lock")
+        # Home Assistant's own agent would turn the guest mode switch off with no passphrase
+        switch = er.async_get(self.hass).async_get_entity_id("switch", DOMAIN, f"{self.entry.entry_id}_guest_mode")
+        if switch and self.guest_needs_passphrase():
+            self.hide_from_assist([switch], "guest_passphrase")
+        else:
+            self.unhide_from_assist("guest_passphrase")
 
     def door_names(self) -> dict[str, str]:
         out: dict[str, str] = {}
@@ -86,7 +94,7 @@ class SecuritySkills:
             return ""
         if not normalize(text):
             return say_not_heard(self._what_stays(pending["action"]))
-        return await self._check(text, pending["action"])
+        return await self._check(text, pending["action"], user_input)
 
     # ------------------------------------------------------------ the check
     def _what_stays(self, action: tuple) -> str:
@@ -100,7 +108,7 @@ class SecuritySkills:
         if owner:
             await self.notify(owner, "Voice passphrase", message)
 
-    async def _check(self, phrase: str, action: tuple) -> str:
+    async def _check(self, phrase: str, action: tuple, user_input=None) -> str:
         attempts = self._attempts()
         now = time.time()
         if (wait := attempts.locked_for(now)):
@@ -110,24 +118,27 @@ class SecuritySkills:
             attempts.succeeded()
             self._save_attempts(attempts)
             await self._owner_notice(f"Passphrase accepted to {what}.")
-            return await self._do(action)
+            return await self._do(action, user_input)
         lock = attempts.failed(now)
         self._save_attempts(attempts)
         await self._owner_notice(f"Wrong passphrase given to {what}." +
                                  (f" Voice unlocking paused for {lock} seconds." if lock else ""))
         return say_wrong(self._what_stays(action), lock)
 
-    async def _do(self, action: tuple) -> str:
+    async def _do(self, action: tuple, user_input=None) -> str:
         if action[0] == "guest":
             await self.set_guest(False)
             return "Guest mode is off."
         eid = action[1]
         name = self._friendly(eid).lower()
+        context = getattr(user_input, "context", None)
         if eid.startswith("lock."):
-            await self._call("lock", "unlock", {"entity_id": eid})
-            return f"Okay, unlocking the {name}."
-        await self._call("cover", "open_cover", {"entity_id": eid})
-        return f"Okay, opening the {name}."
+            if await self._call("lock", "unlock", {"entity_id": eid}, context):
+                return f"Okay, unlocking the {name}."
+            return f"Sorry, the {name} didn't unlock. Check it in Home Assistant."
+        if await self._call("cover", "open_cover", {"entity_id": eid}, context):
+            return f"Okay, opening the {name}."
+        return f"Sorry, the {name} didn't open. Check it in Home Assistant."
 
     async def _ask_or_explain(self, action: tuple, user_input, command: str) -> str:
         key = self._speaker_key(user_input)
@@ -145,9 +156,15 @@ class SecuritySkills:
             return "I don't know that door."
         action = ("door", eid)
         if not self.doors_need_passphrase():
-            return await self._do(action)
+            # No passphrase: open only what the owner exposed to Assist, and never for a guest
+            if self.guest_on():
+                return f"Sorry, I can't open the {self._friendly(eid).lower()} while guest mode is on."
+            if not async_should_expose(self.hass, "conversation", eid):
+                return (f"Sorry, I can't open the {self._friendly(eid).lower()} by voice. Set a voice passphrase in "
+                        "Better Assistant, or expose it to Assist.")
+            return await self._do(action, user_input)
         if slots.get("passphrase") is not None:
-            return await self._check(slots["passphrase"], action)
+            return await self._check(slots["passphrase"], action, user_input)
         if (wait := self._attempts().locked_for(time.time())):
             return say_wait(wait)
         return await self._ask_or_explain(action, user_input, f"open the {self._friendly(eid).lower()}")
@@ -157,11 +174,14 @@ class SecuritySkills:
         if eid not in self.protected_doors():
             return "I don't know that door."
         name = self._friendly(eid).lower()
+        context = getattr(user_input, "context", None)
         if eid.startswith("lock."):
-            await self._call("lock", "lock", {"entity_id": eid})
-            return f"Okay, locking the {name}."
-        await self._call("cover", "close_cover", {"entity_id": eid})
-        return f"Okay, closing the {name}."
+            if await self._call("lock", "lock", {"entity_id": eid}, context):
+                return f"Okay, locking the {name}."
+            return f"Sorry, the {name} didn't lock. Check it in Home Assistant."
+        if await self._call("cover", "close_cover", {"entity_id": eid}, context):
+            return f"Okay, closing the {name}."
+        return f"Sorry, the {name} didn't close. Check it in Home Assistant."
 
     async def _h_door_status(self, slots, user_input) -> str:
         eid = slots.get("door")
@@ -177,7 +197,7 @@ class SecuritySkills:
             await self.set_guest(False)
             return "Guest mode is off."
         if slots.get("passphrase") is not None:
-            return await self._check(slots["passphrase"], ("guest",))
+            return await self._check(slots["passphrase"], ("guest",), user_input)
         if (wait := self._attempts().locked_for(time.time())):
             return say_wait(wait)
         return await self._ask_or_explain(("guest",), user_input, "turn off guest mode")

@@ -235,15 +235,21 @@ shown again, never logged and never spoken. Case, spaces and punctuation don't m
   Assistant's own voice commands (which would otherwise open them without asking); their earlier
   Assist setting is put back exactly when you turn it off.
 - **Guest mode**: ending it by voice ("turn off guest mode", "the guests left") needs the passphrase
-  too. The Guest mode switch in Home Assistant always works without one.
+  too. The Guest mode switch is hidden from Assist while this is on, so "turn off Better Assistant
+  guest mode" can't skip the question; switching it in the Home Assistant app always works.
 - Three wrong tries pause voice unlocking for 30 seconds, then 1 minute, then 2 minutes, adding a
   minute for each further miss. A right answer, or 6 hours without a miss, starts the count again.
   Pick a person under Security to get a phone notification on every right and wrong try.
 - The one-shot form is kept out of "what did you hear". Home Assistant itself may still keep the
   spoken text in its voice pipeline debug view, so prefer the ask-and-answer form on a speaker.
 
-> **Without a passphrase, anyone who can talk to a voice speaker can open these doors and end guest
-> mode.** Set one if your speakers can be heard from outside or by guests.
+> **Without a passphrase**, a door opens by voice only if you've exposed it to Assist yourself
+> (Home Assistant hides locks by default), and never while guest mode is on. Anyone who can talk to a
+> speaker can then open it, and anyone can end guest mode. Set a passphrase if your speakers can be
+> heard from outside or by guests.
+
+While guest mode is on, the Notes, Reminders and Messages lists are hidden from Assist too, and
+reading messages, casting cameras and "what did you hear" are turned down.
 
 **Tip: "play X".** With "prefer handling commands locally" on, Home Assistant's own media search may
 grab a plain "play X" before this agent sees it. If that happens, say "play music by X", "play the
