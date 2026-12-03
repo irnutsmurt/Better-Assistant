@@ -287,3 +287,23 @@ async def test_follow_up_belongs_to_the_request(house):
 
     await asyncio.gather(asyncio.create_task(asks()), asyncio.create_task(answers()))
     assert results == {"asks": True, "answers": False}
+
+
+async def test_the_new_door_default_is_explained_once(house):
+    """Upgrading an install with doors, no passphrase and no explicit choice: one notification, then never again."""
+    shown = []
+    from homeassistant.components import persistent_notification
+    orig = persistent_notification.async_create
+    persistent_notification.async_create = lambda hass, message, title=None, notification_id=None: shown.append(title)
+    try:
+        assert house.skills.store.data.get("told_door_default")      # shown when it started
+        house.skills.store.data["told_door_default"] = False
+        house.skills.notify_security_changes()
+        house.skills.notify_security_changes()
+        assert shown == ["Better Assistant: doors are now protected by default"]
+        house.skills.store.data["told_door_default"] = False
+        house.entry.options = {"security": {"require_doors": False}}        # an explicit choice: nothing to say
+        house.skills.notify_security_changes()
+        assert len(shown) == 1
+    finally:
+        persistent_notification.async_create = orig

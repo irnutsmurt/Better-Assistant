@@ -403,11 +403,11 @@
       },
       "security": {
         "title": "Security",
-        "description": "Passphrase: {passphrase_state}. With a passphrase, opening locks, garage doors and gates (the ones listed under Guest mode) and ending guest mode by voice need it: \"open the garage door, passphrase followed by your words\", or just \"open the garage door\" on a voice speaker and answer the question. Those doors are hidden from Home Assistant's own voice commands while this is on. Ending guest mode is protected by default: without a passphrase, only an administrator can end it, in the Better Assistant app. Turning that protection off lets anyone who can talk to a speaker, including a guest, end guest mode and hear your calendars, notes, reminders and messages.",
+        "description": "Passphrase: {passphrase_state}. Secure by default (since 0.2.12): opening locks, garage doors and gates (the ones listed under Guest mode) by voice needs the passphrase, and without one they don't open by voice at all; open them from the app. Say \"open the garage door, passphrase\" and your words, or just \"open the garage door\" on a voice speaker and answer the question. Those doors are hidden from Home Assistant's own voice commands while this is on. Ending guest mode is protected the same way: without a passphrase only an administrator can end it, in the Better Assistant app. Turning either protection off lets anyone who can talk to a speaker, including a guest, open the doors or end guest mode.",
         "data": {
           "passphrase": "New passphrase (leave empty to keep the current one)",
           "clear_passphrase": "Remove the passphrase",
-          "require_doors": "Require passphrase to open locks and doors by voice",
+          "require_doors": "Protect opening locks, garage doors and gates by voice (passphrase needed; on by default)",
           "require_guest": "Protect ending guest mode (passphrase by voice, or an administrator in the app)",
           "owner": "Tell this person's phone about passphrase use"
         },

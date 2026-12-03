@@ -73,7 +73,7 @@ def looks_like_command(text: str, home_names: Iterable[str]) -> bool:
     t = " " + re.sub(r"[^a-z0-9' ]", " ", text.lower()) + " "
     if COMMAND_START.match(t.strip()):
         return True
-    if len(t.split()) < MIN_WORDS and not SHORT_OK.match(t.strip()):
+    if len(t.split()) < MIN_WORDS and not SHORT_OK.match(t.strip()) and not short_general_question(text):
         return True
     return any(f" {n} " in t for n in home_names) or about_the_house(t)
 
@@ -105,7 +105,8 @@ def plan_compound(text: str, home_names: Iterable[str], max_parts: int = 4) -> l
 # turn off the kitchen lights" all turn things off. Only a request is offered to it, and recognised by its
 # shape rather than by what it isn't: after fillers and "could you", it starts with a command verb, or it is
 # the short form "kitchen lights off (in the kitchen) (please)".
-_FILLER = re.compile(r"^((please|hey|so|um|uh|er|okay|ok|and|now|just|go ahead and|right)\s+)+", re.I)
+_FILLER = re.compile(r"^((please|hey|so|um|uh|er|okay|ok|and|now|just|go ahead and|right|good ?night|good morning|"
+                     r"morning)\s+)+(?=\S)", re.I)
 _POLITE = re.compile(r"^(can|could|would|will) you\s+(please\s+)?", re.I)
 _IMPERATIVE = re.compile(
     r"^(turn|switch|set|dim|brighten|open|close|shut|lock|unlock|start|stop|pause|resume|play|skip|power|toggle|"
@@ -171,3 +172,31 @@ def on_off_name(text: str) -> tuple[str, str] | None:
     if not m:
         return None
     return (m.group("onoff") or m.group("onoff2")), (m.group("name") or m.group("name2")).strip()
+
+
+# What a request is about, for "this home doesn't have that" answers: (words, what to call it). Kinds of device
+# are checked against the home by the caller.
+DEVICE_KINDS = [
+    (re.compile(r"\b(locks?|locked|unlock|deadbolt|front door|back door|garage door|garage|gates?)\b", re.I), "lock"),
+    (re.compile(r"\b(cameras?|doorbell)\b", re.I), "camera"),
+    (re.compile(r"\b(tv|television|telly)\b", re.I), "tv"),
+    (re.compile(r"\b(thermostat|heating|heat|air conditioning|ac)\b", re.I), "climate"),
+    (re.compile(r"\b(vacuum|vacuuming|robot vacuum)\b", re.I), "vacuum"),
+    (re.compile(r"\b(calendar|appointments?|schedule)\b", re.I), "calendar"),
+    (re.compile(r"\bbatter(y|ies)\b", re.I), "battery"),
+    (re.compile(r"\b(outside|motion|anyone at the door)\b", re.I), "outside"),
+]
+ROOM_WORDS = re.compile(r"\b(kitchen|living room|lounge|family room|dining room|bedroom|master bedroom|bathroom|"
+                        r"office|study|hallway|hall|garage|basement|attic|laundry|nursery|kids room|guest room|"
+                        r"porch|patio|garden|backyard|upstairs|downstairs|den|playroom)\b", re.I)
+
+
+def device_kinds(text: str) -> list[str]:
+    return [kind for pattern, kind in DEVICE_KINDS if pattern.search(text)]
+
+
+def short_general_question(text: str) -> bool:
+    """"Who wrote Hamlet", "what's an atom": a short wh-question about the world, not a cut-off command."""
+    t = text.strip().lower().strip(" ?.!")
+    return bool(re.match(r"^(who|what|what's|whats|when|where|why|how|which)\b", t)) and \
+        not HOUSE_STATE.search(t) and not HOUSEHOLD.search(t)

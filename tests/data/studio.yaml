@@ -1,0 +1,10 @@
+# The fictional studio (tests/households.py: studio()): one room, two lights, one speaker.
+- {text: "turn off the lights", speaker: studio, expect: {off: [light.desk, light.bed]}}
+- {text: "turn on the desk light", speaker: studio, expect: {on: [light.desk]}}
+- {text: "turn off the studio", speaker: studio, expect: {off: [light.desk, light.bed]}}
+- {text: "what's the temperature", speaker: studio, expect: {missing: true}}
+- {text: "turn up the heat", speaker: studio, expect: {missing: true}}
+- {text: "which batteries are low", speaker: studio, expect: {missing: true}}
+- {text: "turn off the tv", speaker: studio, expect: {missing: true}}
+- {text: "is anyone outside", speaker: studio, expect: {missing: true}}
+- {text: "what's 7 times 6", speaker: studio, expect: {says: ["42"]}}

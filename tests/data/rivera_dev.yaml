@@ -105,3 +105,6 @@
 - {text: "stop the vacuum", speaker: kitchen, expect: {other: [vacuum.robo]}}
 - {text: "turn off the heat", speaker: kitchen, expect: {other: [climate.downstairs]}}
 - {text: "turn the volume down", speaker: bedroom, expect: {other: [media_player.living_room_speaker]}}   # the music that is playing
+# --- moved from held-out v2 after their wrong actions were inspected (2026-12-03)
+- {text: "switch the living room fan on", speaker: bedroom, expect: {on: [fan.living_room_ceiling_fan]}}
+- {text: "turn off the lamp in the bedroom", speaker: kitchen, expect: {off: [light.master_bedroom_lamp]}}

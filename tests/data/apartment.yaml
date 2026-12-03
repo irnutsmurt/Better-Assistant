@@ -1,0 +1,20 @@
+# The fictional one-bedroom flat (tests/households.py: apartment()): lights in two rooms, a kettle plug, one
+# speaker. Everything else is missing and must get a helpful answer, never an error or a web search.
+- {text: "turn off the living room", speaker: flat, expect: {off: [light.living_room_ceiling, light.living_room_lamp]}}
+- {text: "turn on the bedroom light", speaker: flat, expect: {on: [light.bedroom]}}
+- {text: "turn off the lamp", speaker: flat, expect: {off: [light.living_room_lamp]}}
+- {text: "lights off", speaker: flat, expect: {off: [light.living_room_ceiling, light.living_room_lamp]}}
+- {text: "turn on the kettle", speaker: flat, expect: {on: [switch.kettle]}}
+- {text: "turn off everything in the living room", speaker: flat, expect: {off: [light.living_room_ceiling, light.living_room_lamp, switch.kettle]}}
+- {text: "what lights are on", speaker: flat, expect: {says: ["ceiling", "Ceiling"]}}
+- {text: "what's the temperature in here", speaker: flat, expect: {missing: true}}
+- {text: "is the front door locked", speaker: flat, expect: {missing: true}}
+- {text: "play some jazz", speaker: flat, expect: {missing: true}}
+- {text: "show the front door camera", speaker: flat, expect: {missing: true}}
+- {text: "set the thermostat to 70", speaker: flat, expect: {missing: true}}
+- {text: "what's on my calendar", speaker: flat, expect: {missing: true}}
+- {text: "start the vacuum", speaker: flat, expect: {missing: true}}
+- {text: "turn off the kitchen", speaker: flat, expect: {missing: true}}
+- {text: "set a timer for five minutes", speaker: flat, expect: {says: ["5 minute", "five minute", "timer", "Timer"]}}
+- {text: "what time is it", speaker: flat, expect: {says: [":"]}}
+- {text: "who wrote hamlet", speaker: flat, expect: {web: true}}

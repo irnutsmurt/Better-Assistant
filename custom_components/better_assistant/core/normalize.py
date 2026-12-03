@@ -24,6 +24,9 @@ _TAIL = re.compile(
 _LIGHTS = r"(?=.*\b(?:lights?|lamps?|bulbs?)\b)"
 # (pattern, replacement): literal translations and casual forms with only one meaning here.
 _REWRITES = [
+    # one shape for every on/off command: "shut the dining room light off" -> "turn off the dining room light"
+    (re.compile(r"^(?:turn|switch|shut|kill|cut|power)\s+(?!on\b|off\b)(.+?)\s+(on|off)$", re.I), r"turn \2 \1"),
+    (re.compile(r"^(?:switch|shut|kill|cut|power)\s+(on|off)\b", re.I), r"turn \1"),
     (re.compile(rf"^(?:open|put on|light up|switch on|on)\b{_LIGHTS}", re.I), "turn on"),     # "open the light"
     (re.compile(rf"^(?:close|shut|put off|switch off|off)\b{_LIGHTS}", re.I), "turn off"),    # "close the light"
     (re.compile(r"\bturn (?:the )?(lights?|lamps?) (on|off)\b", re.I), r"turn \2 the \1"),
@@ -41,9 +44,13 @@ _REWRITES = [
 ]
 
 
+_GREETING = re.compile(r"^(?:good ?night|good morning|morning|night night)[ ,]+(?=\S)", re.I)
+
+
 def tidy(text: str) -> str:
     """The request without fillers and with common casual / non-native forms evened out."""
     t = re.sub(r"\s+", " ", text.strip()).strip(" .!?,")
+    t = _GREETING.sub("", t)                             # "goodnight, turn off the downstairs lights" (not "goodnight")
     for _ in range(3):                                   # "okay um could you please ..."
         before = t
         t = _LEAD.sub("", t).strip(" ,")

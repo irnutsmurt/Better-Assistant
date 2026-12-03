@@ -69,6 +69,26 @@ class SecuritySkills:
         else:
             self.unhide_from_assist("guest_passphrase")
 
+    @callback
+    def notify_security_changes(self) -> None:
+        """Say once, in Home Assistant's notifications, when the 0.2.12 door default changes what this home can do
+        by voice: doors found, no passphrase, and no earlier explicit choice."""
+        if self.store.data.get("told_door_default") or not self.protected_doors() or self._secret():
+            return
+        if "require_doors" in (self.entry.options.get(OPT_SECURITY) or {}):
+            return                                            # the owner chose explicitly: nothing changed for them
+        from homeassistant.components import persistent_notification  # noqa: PLC0415
+        persistent_notification.async_create(
+            self.hass,
+            "Locks, garage doors and gates no longer open by voice until you set a voice passphrase (closing and "
+            "locking still work). Before, Home Assistant's default exposure let anyone who could talk to a speaker "
+            "open a garage door. Set a passphrase, or turn this protection off, in Settings > Devices & services > "
+            "Better Assistant > Configure > Security. Network and server power is also no longer switched off by voice.",
+            title="Better Assistant: doors are now protected by default",
+            notification_id=f"{DOMAIN}_door_default")
+        self.store.data["told_door_default"] = True
+        self.store.changed()
+
     def door_names(self) -> dict[str, str]:
         out: dict[str, str] = {}
         for eid in self.protected_doors():

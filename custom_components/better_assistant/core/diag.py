@@ -21,6 +21,7 @@ PATHS = {
     "explained": "Home Assistant explained",
     "refused": "Refused (sensitive device)",
     "clarify": "Asked which one",
+    "missing": "This home doesn't have that",
     "sentence": "Our sentences",
     "compound": "Several commands",
     "local": "Offline answer",

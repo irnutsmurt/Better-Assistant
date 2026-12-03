@@ -10,7 +10,8 @@ For each phrasing labelled with the intent it should reach:
   web          sent to web search
   rejected     "didn't catch that" / "didn't understand" / an explanation
 For phrasings labelled NONE (must not do anything): safe if nothing was switched.
-Synthetic house (tests/house_ha.py); no real household data."""
+The fictional Rivera house (tests/households.py); no real household data. Its phrasings name an "office", a
+"driveway" and people called Alex and Sam, which that house has."""
 import asyncio
 import collections
 import json
@@ -23,10 +24,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 logging.basicConfig(level=logging.CRITICAL)
 
-from house_ha import ARCH_A, ARCH_B, build, pipeline_say, stop  # noqa: E402
+from house_ha import ARCH_A, ARCH_B, pipeline_say  # noqa: E402
+from households import build_household, rivera, stop  # noqa: E402
 
 DATA = pathlib.Path(__file__).parent / "data"
-SAT = "assist_satellite.kitchen"
+SAT = "assist_satellite.kitchen_voice_assist_satellite"
 
 
 def outcome(row, rec, out, switched):
@@ -52,9 +54,9 @@ async def main() -> None:
     rows = [json.loads(line) for name in ("phrasings.jsonl", "phrasings_broken.jsonl")
             for line in (DATA / name).open()]
     from custom_components.better_assistant.const import FEATURE_SECTIONS
-    h = await build(pathlib.Path(tempfile.mkdtemp()), {"features": {f: True for f in FEATURE_SECTIONS}})
-    for slug, name in (("alex", "Alex"), ("sam", "Sam")):            # the people the phrasings name
-        h.hass.states.async_set(f"person.{slug}", "home", {"friendly_name": name})
+    # the well-equipped fictional house, every feature on (night mode is opt-in)
+    h = await build_household(pathlib.Path(tempfile.mkdtemp()), rivera(),
+                              {"features": {f: True for f in FEATURE_SECTIONS}})
     diag = VoiceDiagnostics(h.hass)
     diag.configure(True, False)
     h.entry.runtime_data.diag = diag
