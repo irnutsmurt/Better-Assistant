@@ -38,6 +38,7 @@ from .core.guards import is_question, looks_like_command, plan_compound
 from .core.normalize import tidy
 from .core.router import local_answer
 from .core.security import split_oneshot
+from .house import GUEST_REPLY
 from .core.timeparse import city_zone, world_clock
 from .sensor import device_info
 
@@ -164,6 +165,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         if skills and skills.has_pending(user_input):        # the answer to "What's the passphrase?"
             return await skills.answer_pending(text, user_input), False     # never kept in history
         if is_what_did_you_hear(text):
+            if skills and skills.guest_on():
+                return GUEST_REPLY, False
             return (f'I heard: "{heard[-1]}".' if heard else "I haven't heard anything else yet."), False
         command, phrase = split_oneshot(text)
         heard.append(f"{command}, passphrase (not repeated)" if phrase is not None else text)

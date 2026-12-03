@@ -5,6 +5,7 @@ satellite's own media player rings alarms, people and their phones come from det
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import datetime as dt
 import logging
 import re
@@ -65,6 +66,9 @@ from .security import SecuritySkills
 from .core.security import split_oneshot
 
 _LOGGER = logging.getLogger(__name__)
+# Whether this request asked the speaker to keep listening. A context variable, not an attribute, so two
+# speakers talking at once can't hand each other their follow-up.
+_FOLLOWUP: contextvars.ContextVar[bool] = contextvars.ContextVar("better_assistant_followup", default=False)
 
 STOP_SERVICES = {"media_stop", "media_pause", "turn_off", "volume_mute", "clear_playlist"}
 HOW_TO_ADD_ZONE = ("I don't know a place called {place}. Add it as a zone in Settings, Areas, labels and "
@@ -90,7 +94,15 @@ class Skills(HouseSkills, SecuritySkills):
         self._ring_meta: dict[str, dict] = {}
         self._ring_music: dict[str, list[str]] = {}          # alarm key -> Music Assistant players playing it
         self._just_stopped: dict[str, float] = {}             # alarm key -> when the speaker itself stopped it
-        self.followup = False                                # ask the speaker to keep listening
+
+    @property
+    def followup(self) -> bool:
+        """Ask the speaker to keep listening after this request's reply."""
+        return _FOLLOWUP.get()
+
+    @followup.setter
+    def followup(self, on: bool) -> None:
+        _FOLLOWUP.set(on)
 
     # ------------------------------------------------------------ lifecycle
     async def async_start(self) -> None:
@@ -223,11 +235,14 @@ class Skills(HouseSkills, SecuritySkills):
         return None
 
     # ------------------------------------------------------------ delivery
-    async def _call(self, domain: str, service: str, data: dict[str, Any], context: Context | None = None) -> None:
+    async def _call(self, domain: str, service: str, data: dict[str, Any], context: Context | None = None) -> bool:
+        """True when the call went through; False (logged) when it raised."""
         try:
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
         except Exception:  # noqa: BLE001 - a missing speaker or phone must not stop the rest
             _LOGGER.warning("Could not call %s.%s", domain, service, exc_info=True)
+            return False
+        return True
 
     async def announce(self, satellites: list[str], message: str) -> None:
         await asyncio.gather(*(self._call("assist_satellite", "announce",
@@ -1380,7 +1395,7 @@ class Skills(HouseSkills, SecuritySkills):
         me = self.speaker_person(user_input)
         pending = [i for i in self.store.items("messages") if i["status"] == "needs_action"]
         mine = [i for i in pending if not i.get("description") or "for=" not in i["description"]
-                or me is None or f"for={me}" in i["description"]]
+                or me is None or re.search(rf"for={re.escape(me)}(?![\w.])", i["description"])]
         if not mine:
             return "No new messages."
         said = []
