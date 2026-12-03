@@ -122,6 +122,7 @@ class Skills(HouseSkills, SecuritySkills):
         self._track_buttons()
         self.start_night_schedule()
         self.apply_door_hiding()
+        self.notify_security_changes()
 
     @callback
     def on_detected(self) -> None:
