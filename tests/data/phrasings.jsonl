@@ -423,7 +423,7 @@
 {"intent": "CalendarAdd", "style": "stt", "text": "add a meeting to my calendar tomorrow at 9 a.m."}
 {"intent": "CalendarAdd", "style": "stt", "text": "schedule lunch with mum on friday at 12"}
 {"intent": "CalendarAdd", "style": "terse", "text": "calendar dentist tuesday 3pm"}
-{"intent": "RoomOff", "style": "casual", "text": "hey turn off everything in the kitchen"}
+{"intent": "RoomAllOff", "style": "casual", "text": "hey turn off everything in the kitchen"}
 {"intent": "RoomOff", "style": "casual", "text": "could you turn the living room off please"}
 {"intent": "RoomOff", "style": "casual", "text": "um switch off all the lights in the bedroom"}
 {"intent": "RoomOff", "style": "casual", "text": "kill the lights in the office"}

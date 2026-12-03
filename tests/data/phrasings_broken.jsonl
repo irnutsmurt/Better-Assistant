@@ -433,7 +433,7 @@
 {"intent": "NightQuery", "style": "nonnative", "text": "the mode of night, it work?"}
 {"intent": "NightQuery", "style": "nonnative", "text": "night mode is put or no?"}
 {"intent": "NightQuery", "style": "terse", "text": "night mode?"}
-{"intent": "NightQuery", "style": "stt", "text": "night mode on"}
+{"intent": "NightOn", "style": "stt", "text": "night mode on"}
 {"intent": "Help", "style": "nonnative", "text": "what you can do?"}
 {"intent": "Help", "style": "nonnative", "text": "what things you know make?"}
 {"intent": "Help", "style": "nonnative", "text": "how you can help me?"}

@@ -35,8 +35,8 @@ from .const import (
 )
 from .core import search
 from .core.extras import fun_answer, is_what_did_you_hear, time_in_place
-from .core.guards import (about_the_house, command_shaped, explicit_lookup, general_knowledge, is_question,
-                          looks_like_command, on_off_name, plan_compound)
+from .core.guards import (ROOM_WORDS, about_the_house, command_shaped, device_kinds, explicit_lookup, general_knowledge,
+                          is_question, looks_like_command, on_off_name, plan_compound)
 from .core.normalize import tidy
 from .core.router import local_answer
 from .core import acks, resolve
@@ -70,6 +70,28 @@ NATIVE_GUEST_BLOCKED = frozenset({"HassListAddItem", "HassListCompleteItem", "Ha
 OWN_DEVICE_INTENTS = frozenset({"RoomAllOff", "RoomOff", "RoomOn", "LightDim", "LightBrighten", "LightWarmer", "LightCooler",
                                 "TvApp", "TvSource", "BedRaise", "BedFlatten", "BedPreset", "BedNumber",
                                 "MusicLouder", "MusicQuieter", "MusicStop", "CameraClose"})
+# What the keyword fallback (broken grammar) may do: answer anything, but act on a device only for a sentence
+# shaped like a request, never one that mentions a delay ("close the music in half hour" isn't "stop now"),
+# and change a thermostat's mode or preset only when "mode" or "preset" was said ("sleep score" isn't one).
+KEYWORD_ACTIONS = frozenset({
+    "RoomOff", "RoomOn", "RoomAllOff", "LightDim", "LightBrighten", "LightWarmer", "LightCooler", "ClimateWarmer",
+    "ClimateCooler", "ClimateMode", "ClimatePreset", "ClimateSet", "TvApp", "TvSource", "BedRaise", "BedFlatten",
+    "BedPreset", "BedNumber", "MusicPlay", "MusicStop", "MusicLouder", "MusicQuieter", "MusicMove", "CameraShow",
+    "CameraClose", "NightOn", "NightOff", "DoorClose"})
+_DELAY = re.compile(r"\b(in|after|when (?:pass|it'?s been)) (?:a |an |half |one |\d+ |[a-z]+ )?(?:half )?"
+                    r"(?:hour|minutes?|mins?|seconds?)\b|\bin half (?:an )?hour\b", re.I)
+
+
+def keyword_may_act(intent_name: str, text: str) -> bool:
+    if intent_name not in KEYWORD_ACTIONS:
+        return True
+    if not command_shaped(text) or _DELAY.search(text):
+        return False
+    if intent_name in ("ClimateMode", "ClimatePreset") and not re.search(r"\b(mode|preset)\b", text, re.I):
+        return False
+    return True
+
+
 # Asking about a sensitive device is fine; only acting on one is refused for near-miss names.
 NATIVE_QUERIES = frozenset({"HassGetState", "HassClimateGetTemperature", "HassGetWeather", "HassTimerStatus",
                             "HassGetCurrentDate", "HassGetCurrentTime"})
@@ -159,6 +181,13 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             if own and own.intent in COMPOUND_SKILLS and not skills.guest_blocks(own.intent):
                 steps.append((part, own))
                 continue
+            named = self._pick_named(part, user_input)
+            if named and len(named[2].devices) == 1:         # "… and the floor lamp": one device, by our resolver
+                dev = named[2].devices[0]
+                st = self.hass.states.get(dev.entity_id)
+                if not (named[0] == "off" and is_infrastructure(dev.entity_id, st.name if st else "")):
+                    steps.append((part, ("named", named)))
+                    continue
             if i == 0:
                 return None                                  # not a list of commands ("who are hall and oates")
             return f"I didn't do any of that, because I didn't understand: {part}."
@@ -169,6 +198,9 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             response = None
             if isinstance(step, native.Found):
                 speech, response = await native.async_run_response(self.hass, step, part_input, chat_log)
+            elif isinstance(step, tuple) and step[0] == "named":
+                reply = await self._resolve_named(part, part_input)
+                speech = reply[0] if reply and not reply[1] else None
             else:
                 speech = await skills.async_handle(step, part, part_input)
             if speech is None:                               # checked, but Home Assistant didn't do it
@@ -260,21 +292,27 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                 out.setdefault(n, ids)
         return out
 
-    async def _resolve_named(self, text: str, user_input) -> tuple | None:
-        """"Turn off the lamp (in the bedroom)": decide the device here rather than leave a name to Home Assistant,
-        which reads "lamp" as "the lights in this room". One device: switch it. Several: ask which (kept for M3).
-        Nothing certain: Home Assistant decides as before."""
-        found = on_off_name(text)
+    def _pick_named(self, text: str, user_input) -> tuple[str, str, resolve.Resolution] | None:
+        """(on/off, the name said, the device(s) it means) for "turn off the lamp (in the bedroom)", or None when
+        Home Assistant should decide (a room, nothing found, doors and locks: their own rules)."""
+        found = on_off_name(text) or on_off_name(tidy(text))
         if not found:
             return None
         onoff, phrase = found
         here = native.satellite_area(self.hass, user_input)
         picked = resolve.resolve(phrase, self._devices(), self._places(), here.id if here else None)
-        if not picked.devices:
+        if not picked.devices or any(d.entity_id in set(self._protected()) for d in picked.devices):
             return None
-        protected = set(self._protected())
-        if any(d.entity_id in protected for d in picked.devices):
-            return None                                      # doors and locks: their own rules decide
+        return onoff, phrase, picked
+
+    async def _resolve_named(self, text: str, user_input) -> tuple | None:
+        """"Turn off the lamp (in the bedroom)": decide the device here rather than leave a name to Home Assistant,
+        which reads "lamp" as "the lights in this room". One device: switch it. Several: ask which (kept for M3).
+        Nothing certain: Home Assistant decides as before."""
+        found = self._pick_named(text, user_input)
+        if not found:
+            return None
+        onoff, phrase, picked = found
         areas = ar.async_get(self.hass)
 
         def label(d: resolve.Device) -> str:
@@ -302,6 +340,27 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         spoken = label(device).removeprefix("the ")
         return acks.acknowledge(self._opt(OPT_ACK), acks.Done(intent_name, [(device.entity_id, spoken)]),
                                 f"Turned {onoff} {label(device)}."), False
+
+    def _missing_here(self, text: str) -> str | None:
+        """"There's no TV set up yet." when a request is about a kind of device, or a room, this home doesn't
+        have: better than "Sorry, I didn't catch that" after a clear request."""
+        names = {"lock": "locks or garage doors", "camera": "cameras", "tv": "TV", "climate": "thermostat",
+                 "vacuum": "robot vacuum", "calendar": "calendar", "battery": "battery sensors",
+                 "outside": "outdoor motion sensors"}
+        detected = self._entry.runtime_data.store.detected
+        have = {
+            "lock": bool(detected.get("protected")), "camera": bool(detected.get("cameras")),
+            "tv": bool(detected.get("tvs")), "climate": bool(detected.get("thermostats")),
+            "vacuum": bool(self.hass.states.async_entity_ids("vacuum")), "calendar": bool(detected.get("calendars")),
+            "battery": bool(detected.get("batteries")), "outside": bool(detected.get("outside_sensors")),
+        }
+        for kind in device_kinds(text):
+            if not have.get(kind, True):
+                return f"There's no {names[kind]} set up in Home Assistant yet."
+        room = ROOM_WORDS.search(text)
+        if room and room.group(0).lower() not in self._places():
+            return f"There's no {room.group(0).lower()} in Home Assistant."
+        return None
 
     def _guest_on(self) -> bool:
         """Guest mode; True if it can't be read, so what it guards stays refused."""
@@ -489,7 +548,12 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             explained = await self._explain(text, user_input, chat_log, delegated, seen)
             if explained:
                 return explained
+        if (missing := self._missing_here(text)) and (command_shaped(text) or is_question(text)):
+            note(path="missing")                             # "turn off the tv" in a home with no TV: say so
+            return missing, False
         loose = skills.recognize_loosely(text) if skills else None
+        if loose and not keyword_may_act(loose.intent, text):
+            loose = None                                     # a loose reading never switches a device on a guess
         if loose:                                            # broken grammar: "for tomorrow alarm delete"
             note(path="keywords")
             return await skills.async_handle(loose, text, user_input), False

@@ -49,6 +49,8 @@ intents:
       - sentences:
           - "move the music to [the] {music_target}"
           - "(play|move) the music (in|on) [the] {music_target} instead"
+          - "(play|move|put) (this|it) (in|on) [the] {music_target} instead"
+          - "(play|move|put) (this|it) (in|on) [the] {music_target}"
   MusicSleep:
     data:
       - sentences:
@@ -106,6 +108,7 @@ intents:
     data:
       - sentences:
           - "(what|which) lights are [still] on [right now]"
+          - "(what|which) lights did (we|i|you|someone|anyone) leave on"
           - "(what|which) lights are [still] on (in|on|at) [the|my|our] (house|home) [right now]"
           - "(what|which) lights are [still] on (the|my|our) (house|home) [right now]"
           - "are (any|there any) lights [still] on [right now]"
@@ -199,17 +202,22 @@ intents:
     data:
       - sentences:
           - "vacuum [the] (house|floor|floors|downstairs|upstairs|place|living room|kitchen)"
-          - "(start|run) [the] (robot vacuum|robot|vacuum cleaner|robot cleaner)"
+          - "(start|run) [the] (robot vacuum|robot|vacuum cleaner|robot cleaner|vacuum|vacuuming)"
+          - "(start|run) {vacuum:name}"
+          - "start vacuuming"
           - "clean the (house|floor|floors)"
   HassVacuumReturnToBase:
     data:
       - sentences:
           - "(stop|pause) [the] (vacuum|vacuuming|robot vacuum|robot)"
-          - "send [the] (vacuum|robot vacuum|robot) (home|back|to its dock|to the dock)"
+          - "send [the] (vacuum|robot vacuum|robot) (home|back|to its dock|to the dock) [to its dock|to the dock]"
+          - "(stop|pause) {vacuum:name}"
+          - "send {vacuum:name} (home|back|to its dock|to the dock) [to its dock|to the dock]"
   HassGetWeather:
     data:
       - sentences:
-          - "(is it|it is) (going to|gonna) rain [today]"
+          - "(is it|it is) (going to|gonna) rain [today|tomorrow]"
+          - "will it rain tomorrow"
           - "(will|is) it rain[ing] [today|right now|outside]"
           - "what's it like (outside|out there)"
           - "do i need (an umbrella|a coat|a jacket) [today]"

@@ -303,6 +303,8 @@ class Skills(HouseSkills, SecuritySkills):
         if match.intent in TIMER_INTENTS and not user_input.device_id:
             return "Timers run on a voice speaker. Please ask from the speaker you want the timer on."
         slots = {k: {"value": v} for k, v in match.slots.items()}
+        if match.intent.startswith("HassVacuum") and len(self.hass.states.async_entity_ids("vacuum")) == 1:
+            slots.pop("name", None)                          # its name only matches for some integrations; one is it
         try:
             response = await intent.async_handle(
                 self.hass, "conversation", match.intent, slots, text_input=text, context=user_input.context,
@@ -333,10 +335,12 @@ class Skills(HouseSkills, SecuritySkills):
             try:
                 resp = await self.hass.services.async_call("weather", "get_forecasts", {"entity_id": eid, "type": "daily"},
                                                            blocking=True, return_response=True)
-                today = ((resp or {}).get(eid) or {}).get("forecast", [{}])[0]
-                chance = today.get("precipitation_probability")
+                days = ((resp or {}).get(eid) or {}).get("forecast") or [{}]
+                when = "tomorrow" if re.search(r"\btomorrow\b", text, re.I) and len(days) > 1 else "today"
+                day = days[1] if when == "tomorrow" else days[0]
+                chance = day.get("precipitation_probability")
                 if isinstance(chance, (int, float)):
-                    said += f" There's a {round(chance)} percent chance of rain today."
+                    said += f" There's a {round(chance)} percent chance of rain {when}."
             except Exception:  # noqa: BLE001 - no forecast: the current weather is still an answer
                 pass
         return said

@@ -211,6 +211,8 @@ class HouseSkills:
         lists["help_topic"] = dict(HELP_TOPICS)
         lists["door"] = self.door_names()
         lists["reading_area"] = self._reading_area_names()
+        lists["vacuum"] = {n: st.name for st in self.hass.states.async_all("vacuum")      # Home Assistant's own
+                           for n in self._names_for(st.entity_id)}                        # vacuum intent takes the name
         # rooms whose only lights are light-like switches ("String lights"): Home Assistant's "turn off the backyard
         # lights" looks for light entities and finds none, so "lights" there is ours
         lists["switch_light_area"] = [n for area_id, room in rooms.items()

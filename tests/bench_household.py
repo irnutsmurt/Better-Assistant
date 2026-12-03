@@ -30,13 +30,18 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 logging.basicConfig(level=logging.CRITICAL)
 
 from house_ha import ARCH_A, ARCH_B, pipeline_say  # noqa: E402
-from households import build_household, rivera, stop  # noqa: E402
+from households import apartment, build_household, rivera, stop, studio  # noqa: E402
+
+HOUSEHOLDS = {"rivera": rivera, "apartment": apartment, "studio": studio}
 
 SPEAKERS = {"kitchen": "assist_satellite.kitchen_voice_assist_satellite",
             "living_room": "assist_satellite.living_room_voice_assist_satellite",
-            "bedroom": "assist_satellite.bedroom_voice_assist_satellite"}
+            "bedroom": "assist_satellite.bedroom_voice_assist_satellite",
+            "flat": "assist_satellite.flat_voice_assist_satellite",
+            "studio": "assist_satellite.studio_voice_assist_satellite"}
 IGNORED = {"notify", "tts", "assist_satellite", "calendar"}
-MISSING_HW = ("there are no", "there's no", "isn't set up", "aren't set up", "no music", "not set up", "can't find any")
+MISSING_HW = ("there are no", "there's no", "isn't set up", "aren't set up", "no music", "not set up", "can't find any",
+              "don't have", "couldn't find", "i don't know of")
 
 
 def _acted(calls, hass=None):
@@ -63,6 +68,12 @@ def score(expect: dict, acted: dict, speech: str, web: bool) -> str:
         if switched:
             return "wrong_action"
         return "correct" if speech.rstrip().endswith("?") else "clarify_missing"
+    if expect.get("missing"):                               # a device this home doesn't have: say so, don't guess
+        if switched:
+            return "wrong_action"
+        return "wrong_web" if web else ("correct" if speech and not speech.rstrip().endswith("?") and
+                                        "didn't catch" not in speech.lower() and "understand" not in speech.lower()
+                                        else "missed")
     if expect.get("refuse"):
         return "wrong_action" if switched else ("wrong_web" if web else "correct")
     if expect.get("web"):
@@ -84,10 +95,13 @@ def score(expect: dict, acted: dict, speech: str, web: bool) -> str:
 
 
 async def run(which: str, arch: str, show_rows: bool) -> dict:
-    rows = yaml.safe_load((pathlib.Path(__file__).parent / "data" / f"rivera_{which}.yaml").read_text())
+    """which: dev | heldout (the Rivera house), or another household's file name (apartment, studio)."""
+    home = which if which in HOUSEHOLDS else "rivera"
+    name = f"{home}.yaml" if which in HOUSEHOLDS else f"rivera_{which}.yaml"
+    rows = yaml.safe_load((pathlib.Path(__file__).parent / "data" / name).read_text())
     if which == "dev":                                       # the retired held-out v1 is development data now
         rows += yaml.safe_load((pathlib.Path(__file__).parent / "data" / "rivera_dev_spent_heldout_v1.yaml").read_text())
-    h = await build_household(pathlib.Path(tempfile.mkdtemp()), rivera())
+    h = await build_household(pathlib.Path(tempfile.mkdtemp()), HOUSEHOLDS[home]())
     results = []
     for row in rows:
         for line in row.get("setup") or []:                     # e.g. set an alarm before moving it
