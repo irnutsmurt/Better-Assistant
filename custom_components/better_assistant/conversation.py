@@ -36,7 +36,7 @@ from .core.extras import fun_answer, is_what_did_you_hear, time_in_place
 from .core.guards import command_shaped, is_question, looks_like_command, plan_compound
 from .core.normalize import tidy
 from .core.router import local_answer
-from .core.safety import is_sensitive
+from .core.safety import is_sensitive, lets_in
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
 from .voice_diag import note
@@ -116,9 +116,12 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         """Run 'A and B then C' as separate commands, but only once every part has been checked: Home
         Assistant would run it (its own commands, sentence triggers) or it's one of ours that is safe in a
         list. Nothing runs if any part fails the check, or if the check itself can't be made."""
+        if not command_shaped(text):                         # "he said turn off the TV and the lamp"
+            return None
         plan = plan_compound(text, self._home_names(), int(self._opt(OPT_MAX_PARTS)))
         if not plan:
             return None
+        protected = self._protected()
         skills = self._entry.runtime_data.skills
         steps: list[tuple[str, object]] = []
         for i, part in enumerate(plan):
@@ -128,6 +131,13 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                 _LOGGER.debug("Can't check %r, so none of %r runs", part, text, exc_info=True)
                 return None
             if found:
+                for eid in found.entities:
+                    state = self.hass.states.get(eid)
+                    if lets_in(eid, state.attributes.get("device_class") if state else None, found.intent or "",
+                               protected):
+                        label = state.name if state else eid
+                        return (f"I didn't do any of that. I only open or unlock the {label} when it's asked for "
+                                f"on its own.")
                 steps.append((part, found))
                 continue
             own = skills.recognize(part) if skills else None
@@ -303,7 +313,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             note(path="local")
             return local, False
         tidied = tidy(text)
-        if tidied.lower() != text.lower().strip(" .!?"):     # "um could you turn on the kitchen light please"
+        if tidied.lower() != text.lower().strip(" .!?") and command_shaped(text):     # "um could you turn on the kitchen light please"
             tidied_input = native.with_text(user_input, tidied)
             try:
                 found = await native.async_check(self.hass, tidied_input, chat_log)

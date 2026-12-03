@@ -70,19 +70,32 @@ def plan_compound(text: str, home_names: Iterable[str], max_parts: int = 4) -> l
 
 
 # Home Assistant 2026.11's gazetteer matcher acts on any sentence it can read as an action: "why did the
-# kitchen lights turn off", "did you turn off the TV" and "don't turn off the kitchen lights" all turn
-# things off. It is only offered sentences shaped like a request.
-_FILLER = re.compile(r"^((please|hey|so|um|uh|okay|ok|and|now|just|go ahead and)\s+)+", re.I)
+# kitchen lights turn off", "the kitchen lights turned off", "he said turn off the kitchen lights" and "don't
+# turn off the kitchen lights" all turn things off. Only a request is offered to it, and recognised by its
+# shape rather than by what it isn't: after fillers and "could you", it starts with a command verb, or it is
+# the short form "kitchen lights off (in the kitchen) (please)".
+_FILLER = re.compile(r"^((please|hey|so|um|uh|er|okay|ok|and|now|just|go ahead and|right)\s+)+", re.I)
 _POLITE = re.compile(r"^(can|could|would|will) you\s+(please\s+)?", re.I)
-_NOT_A_REQUEST = re.compile(
-    r"^(what|what's|whats|why|how|how's|who|who's|when|where|which|did|does|do|is|are|was|were|should|shall|"
-    r"has|have|had|am|i|i'm|we|you|it|it's|they|if|remind|tell|ask)\b", re.I)
-_NEGATION = re.compile(r"\b(don'?t|do not|doesn'?t|didn'?t|never|not|no longer|stop (?:turning|switching))\b", re.I)
+_IMPERATIVE = re.compile(
+    r"^(turn|switch|set|dim|brighten|open|close|shut|lock|unlock|start|stop|pause|resume|play|skip|power|toggle|"
+    r"activate|deactivate|raise|lower|increase|decrease|change|make|put|run|cancel|mute|unmute|add|lights?)\b", re.I)
+_SHORT_FORM = re.compile(r"^[a-z' ]{1,40}?\b(on|off|up|down)\b(\s+(in|on|at) (the |my )?[a-z' ]{1,30})?"
+                         r"(\s+(please|now|thanks|thank you))*$", re.I)
+_NEGATION = re.compile(r"\b(don'?t|do not|doesn'?t|didn'?t|never|not|no longer)\b", re.I)
+_REPORTED = re.compile(
+    r"\b(turned|switched|went|said|says|told|tells|asked|was|were|is|are|been|got|why|what|how|who|when|where|"
+    r"which|did|does|do|should|would|could|if|i|you|he|she|they|we|it|everything|nothing|suppose|imagine)\b|"
+    r"\w+ing\b", re.I)
 
 
 def command_shaped(text: str) -> bool:
-    """A request to do something now: "switch off the kichen lights", "could you turn the fan on".
-    Not a question about it, a negation, or a sentence about something else."""
-    t = _FILLER.sub("", text.strip().lower().strip(" .!?"))
-    t = _POLITE.sub("", t)
-    return bool(t) and not _NOT_A_REQUEST.match(t) and not _NEGATION.search(t)
+    """A request to do something now: "switch off the kichen lights", "could you turn the fan on", "kitchen
+    lights off please". Not a question, a negation, a report ("he said ..."), a statement ("the lights turned
+    off") or a hypothetical ("imagine turning off the TV")."""
+    t = re.sub(r"[^a-z' ]", " ", text.lower())
+    t = _POLITE.sub("", _FILLER.sub("", " ".join(t.split())))
+    if not t or _NEGATION.search(t):
+        return False
+    if _IMPERATIVE.match(t):
+        return True
+    return bool(_SHORT_FORM.match(t)) and not _REPORTED.search(t)

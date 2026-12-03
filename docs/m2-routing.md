@@ -100,3 +100,26 @@ A passphrase spoken to a Voice PE is still in speech-to-text's output. Home Assi
 pipeline debug history (the last 10 runs per pipeline, `assist_pipeline` `STORED_PIPELINE_RUNS`), and
 with debug logging on, its conversation agent may log the sentence. B only keeps a one-shot passphrase
 away from Home Assistant's command matcher. Sentence triggers (above) still see everything.
+
+## Short spoken acknowledgements (investigation, not built yet)
+
+Google Assistant answers a device command with a few words ("Okay, turning off 3 lights", or just
+"Okay"). Home Assistant's replies come from the intents' response templates ("Turned off the lights").
+In the speaker's own room it plays a chime instead, but only when its own agent answered
+(`default_pipeline.py` 843–856).
+
+Supported ways to make the reply configurable:
+
+| Way | Works in | Notes |
+|---|---|---|
+| Better Assistant rewrites the speech of the response Home Assistant hands back (`IntentResponse.async_set_speech`, public) | B, and A for what reaches us | It has the intent, the targets (`success_results`: names, areas) and the result, so "Okay, turning off the kitchen lights" or "Okay" are both possible. Errors and answers to questions are never shortened. |
+| Custom responses in `config/custom_sentences/en/*.yaml` (`responses: intents: HassTurnOff: …`) | A and B | Documented, but means writing into the user's config, applies to every agent, and has no area or count context. Not recommended. |
+| Silent reply (empty speech skips TTS) plus a sound | — | Only Home Assistant's agent can use the pipeline's acknowledge sound. Playing one through `assist_satellite.announce` would be a second interaction. Not supported, so not done. |
+
+Proposal for after routing validation: a drop-down **Reply to commands**:
+- **Short** ("Okay." / "Okay, 3 lights.")
+- **Brief** ("Okay, turning off the kitchen lights.", the default)
+- **Home Assistant's wording**
+
+It applies to successful device commands only. Shorter replies also finish speaking sooner. It isn't
+built yet, so the A/B speed comparison isn't skewed by reply length.

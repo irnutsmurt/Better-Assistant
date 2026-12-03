@@ -19,3 +19,16 @@ def is_sensitive(entity_id: str, device_class: str | None = None, extra: Iterabl
     return (domain in SENSITIVE_DOMAINS
             or (domain == "cover" and (device_class or "") in SENSITIVE_COVER_CLASSES)
             or entity_id in set(extra))
+
+
+# Home Assistant's on/off intents for these devices: HassTurnOn locks a lock and opens a cover; HassTurnOff
+# unlocks a lock and closes a cover. Securing is always safe to ask for in a list; letting people in is not.
+_SECURES = {"lock": "HassTurnOn", "cover": "HassTurnOff"}
+
+
+def lets_in(entity_id: str, device_class: str | None, intent: str, extra: Iterable[str] = ()) -> bool:
+    """True when this intent on this device could let someone in or otherwise isn't a securing action:
+    unlocking, opening a door, gate or garage, anything on an alarm panel, valve or siren."""
+    if not is_sensitive(entity_id, device_class, extra):
+        return False
+    return _SECURES.get(entity_id.split(".", 1)[0]) != intent
