@@ -104,3 +104,15 @@ async def test_guest_mode_blocks_a_part_so_nothing_runs(h):
     await h.skills.set_guest(True)
     speech, _ = await converse(h, "turn off the tv and take a note buy milk")
     assert h.calls == [] and speech.startswith("I didn't do any of that")
+
+
+async def test_older_home_assistant_without_chat_log(h, monkeypatch):
+    """Home Assistant 2025.11's public functions take no chat log; lists still work there."""
+    from homeassistant.components import conversation
+    real = conversation.async_handle_intents
+
+    async def old(hass, user_input, *, intent_filter=None):
+        return await real(hass, user_input, conversation.ChatLog(hass, "old"), intent_filter=intent_filter)
+    monkeypatch.setattr(conversation, "async_handle_intents", old)
+    await converse(h, "turn off the tv and turn on the bedroom lamp")
+    assert len(h.calls) == 2

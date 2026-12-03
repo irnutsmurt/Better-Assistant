@@ -15,10 +15,13 @@ Upstream (Home Assistant 2026.11.3):
   homeassistant/components/conversation/default_agent.py  DefaultAgent.async_handle_intents (strict only,
       match errors become None), async_recognize_sentence_trigger
   homeassistant/helpers/intent.py  async_match_targets, MatchTargetsConstraints (exposure is enforced here)
+Before about 2026.1 the two public functions took no chat log (2025.11: `async_handle_intents(hass,
+user_input, *, intent_filter)`); `_call` passes it only where it is accepted.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import inspect
 import logging
 from typing import Any
 
@@ -42,6 +45,17 @@ class Found:
     intent: str | None = None      # the intent's name, for INTENT
 
 
+async def _call(func, hass: HomeAssistant, user_input, chat_log, **kwargs):
+    """Call a conversation function with the chat log if this Home Assistant version takes one."""
+    try:
+        takes_log = "chat_log" in inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        takes_log = True
+    if takes_log:
+        return await func(hass, user_input, chat_log, **kwargs)
+    return await func(hass, user_input, **kwargs)
+
+
 def with_text(user_input: conversation.ConversationInput, text: str) -> conversation.ConversationInput:
     return replace(user_input, text=text)
 
@@ -63,7 +77,7 @@ async def async_check(hass: HomeAssistant, user_input: conversation.Conversation
         return True                                          # True means "don't handle": nothing runs
 
     try:
-        await conversation.async_handle_intents(hass, user_input, chat_log, intent_filter=decline)
+        await _call(conversation.async_handle_intents, hass, user_input, chat_log, intent_filter=decline)
     except Exception as err:  # noqa: BLE001
         raise Unavailable("intent check") from err
     if not seen:
@@ -109,7 +123,7 @@ async def async_delegate(hass: HomeAssistant, user_input: conversation.Conversat
             return True
         return False
 
-    response = await conversation.async_handle_intents(hass, user_input, chat_log, intent_filter=check)
+    response = await _call(conversation.async_handle_intents, hass, user_input, chat_log, intent_filter=check)
     return response, (vetoed[0] if vetoed else None)
 
 
@@ -117,8 +131,8 @@ async def async_run(hass: HomeAssistant, found: Found, user_input: conversation.
                     chat_log: conversation.ChatLog) -> str | None:
     """Run what async_check found. Speech, or None if Home Assistant didn't do it after all."""
     if found.kind == TRIGGER:
-        return await conversation.async_handle_sentence_triggers(hass, user_input, chat_log)
-    response = await conversation.async_handle_intents(hass, user_input, chat_log)
+        return await _call(conversation.async_handle_sentence_triggers, hass, user_input, chat_log)
+    response = await _call(conversation.async_handle_intents, hass, user_input, chat_log)
     if response is None or response.response_type == intent.IntentResponseType.ERROR:
         return None
     return (response.speech or {}).get("plain", {}).get("speech", "") or "Done."
