@@ -401,9 +401,11 @@ time; someone else speaking to another speaker in those seconds would be saved u
 
 ## Roadmap
 
-- Recipes, read step by step
-- Location reminders for other people's arrival at places other than home
-- More languages
+Everyday household features still to come, each found automatically from your Home Assistant setup:
+room temperature from room sensors, room and device aliases, smarter calendar choice, explicit web
+look-ups, reminders by location for whoever is speaking, automatic night mode, weather and outdoor air
+quality, news, recipes, shopping lists, find my phone, and car fuel and battery. See
+`docs/roadmap-household-features.md` for which milestone each belongs to. More languages later.
 
 ## Development
 
