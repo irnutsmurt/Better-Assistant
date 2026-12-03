@@ -25,15 +25,15 @@ when an agent asked a question and set `continue_conversation`, the next turn go
 (`_intent_agent_only`, 535–549) and triggers are skipped.
 
 Which ones: every automation with a `conversation` trigger, and every custom sentence that an
-automation or `intent_script` responds to. Households that used Assist before Better Assistant often have many such automations.
+automation or `intent_script` responds to. Households that used Assist before Better Assistant often
+have many: wildcard ones like "play {query}" or "dim {what}" catch whole families of requests.
 
 What that means:
 
 - Any sentence that matches one of them never reaches Better Assistant. It can't add context, apply guest
   mode or (later) voice matching to it, and it shows in diagnostics only as "Home Assistant answered".
-- Several of them overlap Better Assistant's own skills (reminders, music, notes, room on/off, guest mode,
-  messages), so the older automation answers instead. Turning those off is the owner's decision. The
-  audit is offered, not done.
+- Where they overlap Better Assistant's own skills, the older automation answers instead. Turning those
+  off is the owner's decision.
 - A passphrase checked by a sentence-trigger automation is heard there before Better Assistant, in
   either arrangement.
 - **For M3 (contextual conversations):** a follow-up Better Assistant asks for is safe from triggers, so
