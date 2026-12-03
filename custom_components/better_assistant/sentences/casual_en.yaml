@@ -112,6 +112,7 @@ intents:
           - "(make|change|set) [the|my] snooze [time|length|duration] [to|for] [be] {any_minutes:minutes} minute[s] [long] [from now on]"
           - "i want [the|my] snooze to be {any_minutes:minutes} minute[s] [long]"
           - "snooze [time|length|duration] {any_minutes:minutes} minute[s]"
+          - "[the|my] snooze (should be|to be|needs to be|must be) {any_minutes:minutes} minute[s] [long]"
   AlarmSnoozeQuery:
     data:
       - sentences:
@@ -304,8 +305,12 @@ intents:
     data:
       - sentences:
           - "{area} off"
-          - "turn off everything in [the] {area}"
           - "kill [the] lights (in|of) [the] {area}"
+  RoomAllOff:
+    data:
+      - sentences:
+          - "turn off everything in [the] {area}"
+          - "kill everything (in|on) [the] {area}"
   RoomOn:
     data:
       - sentences:
@@ -378,10 +383,7 @@ intents:
   ClimateQuery:
     data:
       - sentences:
-          - "(how much|how many) degrees [is it] [inside|in here|in the house]"
           - "thermostat"
-          - "how (warm|hot|cold) is it (in here|inside|in the house)"
-          - "what('s| is) the temperature (inside|in here|in the house) [right now]"
           - "what('s| is) the (thermostat|heat) set (to|at)"
   ClimateIsOn:
     data:

@@ -20,6 +20,7 @@ PATHS = {
     "native_loose": "Home Assistant (near-miss or list)",
     "explained": "Home Assistant explained",
     "refused": "Refused (sensitive device)",
+    "clarify": "Asked which one",
     "sentence": "Our sentences",
     "compound": "Several commands",
     "local": "Offline answer",

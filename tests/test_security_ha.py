@@ -81,6 +81,12 @@ async def say(h, text, satellite=None):
     return reply
 
 
+def unprotected(h):
+    """An owner who explicitly turned door protection off (Security settings): the pre-0.2.12 behaviour."""
+    h.entry.options = {"security": {"require_doors": False}}
+    h.skills.apply_door_hiding()
+
+
 def configure(h, **security):
     h.entry.options = {"security": {"passphrase": SECRET, "owner": "person.owner", **security}}
     h.skills.apply_door_hiding()
@@ -94,7 +100,17 @@ def exposure(h, eid):
     return async_get_entity_settings(h.hass, eid).get("conversation", {}).get("should_expose", "default")
 
 
+async def test_secure_by_default_no_passphrase_never_opens(house):
+    """A fresh install: no passphrase and nothing configured. Doors stay shut by voice and hidden from Assist."""
+    house.skills.apply_door_hiding()
+    reply = await say(house, "open the garage door")
+    assert reply.startswith("Opening the garage door by voice needs a voice passphrase") and not opened(house)
+    assert exposure(house, GARAGE) is False
+    assert (await say(house, "close the garage door")).startswith("Okay")      # securing always works
+
+
 async def test_no_passphrase_opens_directly(house):
+    unprotected(house)
     assert await say(house, "open the garage door") == "Okay, opening the garage door."
     assert opened(house) and exposure(house, GARAGE) is True
 
@@ -169,6 +185,7 @@ async def test_guest_passphrase_toggle_off(house):
 
 
 async def test_guest_hiding_without_passphrase_restores_exactly(house):
+    unprotected(house)
     await house.skills.set_guest(True)
     assert exposure(house, GARAGE) is False
     await house.skills.set_guest(False)
@@ -177,12 +194,14 @@ async def test_guest_hiding_without_passphrase_restores_exactly(house):
 
 # ------------------------------------------------------------------ audit fixes (2026-12)
 async def test_no_passphrase_never_opens_a_door_hidden_from_assist(house):
+    unprotected(house)
     # the lock is on Assist's default, which for locks is hidden: no passphrase must not mean "anyone, any lock"
     reply = await say(house, "unlock the front door")
     assert reply.startswith("Sorry, I can't open the front door by voice") and not opened(house)
 
 
 async def test_no_passphrase_never_opens_a_door_for_a_guest(house):
+    unprotected(house)
     await house.skills.set_guest(True)
     async_expose_entity(house.hass, "conversation", GARAGE, True)     # even if someone exposes it again
     reply = await say(house, "open the garage door")
@@ -190,6 +209,7 @@ async def test_no_passphrase_never_opens_a_door_for_a_guest(house):
 
 
 async def test_a_failed_door_call_is_not_reported_as_done(house):
+    unprotected(house)
     async def broken(call):
         raise RuntimeError("jammed")
 
@@ -202,6 +222,7 @@ async def test_a_failed_door_call_is_not_reported_as_done(house):
 
 
 async def test_door_calls_carry_the_speakers_context(house):
+    unprotected(house)
     seen = []
 
     async def record(call):

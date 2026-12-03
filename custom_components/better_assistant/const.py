@@ -31,7 +31,7 @@ OPT_VM_ENABLED = "voice_match"            # recognise trained voices (downloads 
 OPT_VT_ORIGINALS = "voice_stt_originals"   # pipeline id -> its speech-to-text before we switched it
 OPT_DIAGNOSTICS = "diagnostics"            # keep a table of recent voice requests (in memory only)
 OPT_ACK = "acknowledgement"             # how a successful device command is acknowledged: short/descriptive/native
-OPT_ASSISTANT_FIRST = "assistant_first"   # experimental (M2): every sentence comes here first
+OPT_ASSISTANT_FIRST = "assistant_first"   # experimental (M2): every agent request comes here first
 OPT_DIAG_TEXT = "diagnostics_text"         # ...with the words heard and said (never a passphrase)
 
 DEFAULTS = {
@@ -77,7 +77,9 @@ DEVICE_SECTIONS: dict[str, dict[str, tuple[str, str, bool]]] = {
             "bed_presets": ("bed.presets", "select", True),
             "bed_left_person": ("bed.left_person", "person", False),
             "bed_right_person": ("bed.right_person", "person", False)},
-    "rooms_lights": {"lights": ("lights", ["light", "switch"], True)},
+    "rooms_lights": {"lights": ("lights", ["light", "switch"], True),
+                     # never switched by "turn off the kitchen" or "turn off everything downstairs"
+                     "room_exclude": ("room_exclude", ["light", "switch", "fan", "media_player"], True)},
     "health": {},
     "guest_mode": {"protected": ("protected", ["lock", "cover"], True)},
     "night_mode": {},
@@ -101,7 +103,7 @@ EXTRA_FIELDS: dict[str, dict[str, tuple[str, object, dict]]] = {
     "night_mode": {"night_start": ("time", "22:00:00", {}), "night_end": ("time", "07:00:00", {}),
                    "night_volume": ("number", 0.2, {"min": 0.0, "max": 1.0, "step": 0.05}),
                    "night_led": ("number", 10, {"min": 0, "max": 100, "unit": "%"})},
-    "rooms_lights": {"include_fans": ("bool", True, {}),
+    "rooms_lights": {"include_fans": ("bool", False, {}),
                      "dim_step": ("number", 20, {"min": 5, "max": 50, "unit": "%"}),
                      "kelvin_step": ("number", 500, {"min": 100, "max": 2000, "unit": "K"})},
     "thermostat": {"degree_step": ("number", 2, {"min": 1, "max": 5})},

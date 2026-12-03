@@ -1,6 +1,7 @@
 """Who hears a sentence first (M2, on trial). Off: an Assist pipeline's "Prefer handling commands locally"
 runs Home Assistant's commands and this agent gets the rest. On ("hear everything first"): this agent gets
-every sentence and hands Home Assistant's commands back to it itself (conversation.py, native.py).
+every request that reaches the agent (sentence triggers still run first) and hands Home Assistant's
+commands back to it itself (conversation.py, native.py).
 
 The switch is one option; this keeps Better Assistant's own pipelines in step with it, remembering each one's
 setting so turning it off puts back exactly what was there. A pipeline that voice training has borrowed is

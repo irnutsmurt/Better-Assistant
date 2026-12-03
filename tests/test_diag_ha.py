@@ -34,6 +34,8 @@ async def ask(agent, text, satellite=None):
 
 
 async def test_a_request_is_recorded_without_words(house):
+    house.entry.options = {"security": {"require_doors": False}}       # door protection explicitly off
+    house.skills.apply_door_hiding()
     agent, diag = agent_for(house)
     await ask(agent, "open the garage door")
     rec = diag.records[-1]
@@ -55,6 +57,8 @@ async def test_words_kept_only_when_asked_and_never_a_passphrase(house):
 
 
 async def test_a_failed_call_shows_as_failed(house):
+    house.entry.options = {"security": {"require_doors": False}}       # door protection explicitly off
+    house.skills.apply_door_hiding()
     async def broken(call):
         raise RuntimeError("offline")
 

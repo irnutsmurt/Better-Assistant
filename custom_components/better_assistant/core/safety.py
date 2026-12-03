@@ -32,3 +32,10 @@ def lets_in(entity_id: str, device_class: str | None, intent: str, extra: Iterab
     if not is_sensitive(entity_id, device_class, extra):
         return False
     return _SECURES.get(entity_id.split(".", 1)[0]) != intent
+
+
+def is_infrastructure(entity_id: str, name: str) -> bool:
+    """Power for network gear, servers and storage: turning it off by voice can cut off the internet and Home
+    Assistant itself, so it is never switched off by voice (on is fine)."""
+    from .discovery import NETWORK_GEAR  # noqa: PLC0415
+    return entity_id.split(".", 1)[0] == "switch" and bool(NETWORK_GEAR.search(name or ""))

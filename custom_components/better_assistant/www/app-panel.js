@@ -773,7 +773,7 @@ class BetterAssistantApp extends HTMLElement {
           <select data-set="acknowledgement" ${dis ? "disabled" : ""}>${[["short", "Short: “Okay.”"], ["descriptive", "Descriptive: “Turning off the kitchen lights.”"], ["native", "Home Assistant's words"]]
             .map(([v, l]) => `<option value="${v}" ${s.acknowledgement === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="setting"><div class="main"><div class="name">Better Assistant hears everything first (trial)</div>
-          <div class="sub">Every request comes to Better Assistant, which hands Home Assistant's own commands to it. A ringing alarm and guest mode then cover everything you say. Commands for the speaker's own room get a short spoken reply instead of a chime. Turning this on switches off "Prefer handling commands locally" on Better Assistant's voice assistants; turning it off puts that back.</div></div>
+          <div class="sub">Every request that reaches the assistant comes to Better Assistant first (your own \"when I say\" automations still answer before it), and it hands Home Assistant's own commands to it. A ringing alarm and guest mode then cover everything you say. Commands for the speaker's own room get a short spoken reply instead of a chime. Turning this on switches off "Prefer handling commands locally" on Better Assistant's voice assistants; turning it off puts that back.</div></div>
           ${this._switch('data-set="assistant_first"', s.assistant_first, dis)}</div></div>
       ${v.diagnostics ? this._diagnostics(v) : ""}
       <div class="card"><h3>More settings</h3><p class="lead">Devices for each feature, the voice passphrase, voice setup and the rest.</p>

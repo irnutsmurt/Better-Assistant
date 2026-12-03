@@ -35,11 +35,12 @@ from .const import (
 )
 from .core import search
 from .core.extras import fun_answer, is_what_did_you_hear, time_in_place
-from .core.guards import command_shaped, is_question, looks_like_command, plan_compound
+from .core.guards import (about_the_house, command_shaped, explicit_lookup, general_knowledge, is_question,
+                          looks_like_command, on_off_name, plan_compound)
 from .core.normalize import tidy
 from .core.router import local_answer
 from .core import acks
-from .core.safety import is_sensitive, lets_in
+from .core.safety import is_infrastructure, is_sensitive, lets_in
 from .skills import ACTS, HANDLED
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
@@ -58,7 +59,7 @@ COMPOUND_SKILLS = frozenset({
     "AlarmCancel", "AlarmSet", "AlarmStop", "BedFlatten", "BedNumber", "BedPreset", "BedRaise", "BedSleep",
     "CameraClose", "ClimateCooler", "ClimateMode", "ClimatePreset", "ClimateWarmer", "DoorClose", "LightBrighten",
     "LightCooler", "LightDim", "LightWarmer", "MusicLouder", "MusicPlay", "MusicQuieter", "MusicSleep", "MusicStop",
-    "NightOff", "NightOn", "NoteAdd", "ReminderAdd", "RoomOff", "RoomOn", "StopwatchStart", "StopwatchStop",
+    "NightOff", "NightOn", "NoteAdd", "ReminderAdd", "RoomAllOff", "RoomOff", "RoomOn", "StopwatchStart", "StopwatchStop",
     "TvApp", "TvSource",
 })
 # Home Assistant's own intents that guest mode refuses, like ours for notes and lists.
@@ -66,7 +67,7 @@ NATIVE_GUEST_BLOCKED = frozenset({"HassListAddItem", "HassListCompleteItem", "Ha
                                   "HassShoppingListAddItem", "HassShoppingListCompleteItem"})
 # Our own plain device commands: acknowledged in the chosen style once every device call went through.
 # Not climate (the reply says the new temperature), night mode (says what changed) or doors (security).
-OWN_DEVICE_INTENTS = frozenset({"RoomOff", "RoomOn", "LightDim", "LightBrighten", "LightWarmer", "LightCooler",
+OWN_DEVICE_INTENTS = frozenset({"RoomAllOff", "RoomOff", "RoomOn", "LightDim", "LightBrighten", "LightWarmer", "LightCooler",
                                 "TvApp", "TvSource", "BedRaise", "BedFlatten", "BedPreset", "BedNumber",
                                 "MusicLouder", "MusicQuieter", "MusicStop", "CameraClose"})
 # Asking about a sensitive device is fine; only acting on one is refused for near-miss names.
@@ -75,6 +76,8 @@ NATIVE_QUERIES = frozenset({"HassGetState", "HassClimateGetTemperature", "HassGe
 # Home Assistant errors worth repeating: it understood the request but the device or room didn't fit.
 USEFUL_NATIVE_ERRORS = frozenset({intent.IntentResponseErrorCode.NO_VALID_TARGETS,
                                   intent.IntentResponseErrorCode.FAILED_TO_HANDLE})
+INFRA_REPLY = ("I don't turn off network or server power by voice: it could cut off the internet and Home Assistant. "
+               "You can switch it in the Home Assistant app.")
 FAILURES = {
     "cap": "I've used up this month's searches, so I can't look that up until next month.",
     "empty": "I couldn't find a clear answer to that.",
@@ -229,6 +232,88 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return "Okay."
         return speech
 
+    async def _name_elsewhere(self, text: str, user_input) -> tuple | None:
+        """"Turn off the lamp" said where there is no lamp. Home Assistant would read "lamp" as "the lights in
+        this room"; Google Assistant would switch the one lamp, or ask which. One elsewhere: that one. Several:
+        ask (the candidates are kept on the reply for M3 to follow up). None anywhere: Home Assistant decides."""
+        found = on_off_name(text)
+        if not found:
+            return None
+        here = native.satellite_area(self.hass, user_input)
+        onoff, name = found
+        ents = er.async_get(self.hass)
+        matches = []
+        for st in self.hass.states.async_all():
+            if not async_should_expose(self.hass, conversation.DOMAIN, st.entity_id) or \
+                    st.domain not in ("light", "switch", "fan", "media_player"):
+                continue
+            reg = ents.async_get(st.entity_id)
+            names = {st.name.lower(), *(a.lower() for a in (reg.aliases if reg else ()) if isinstance(a, str))}
+            if name in names:
+                matches.append((st, self._entry.runtime_data.skills._entity_area(st.entity_id)))
+        if here and not any(area == here.id for _st, area in matches):
+            partial = self._partial_in_room(name, here.id)   # "the ceiling light" in the kitchen: "Kitchen ceiling"
+            if len(partial) == 1:
+                matches = [(partial[0], here.id)]
+                st = partial[0]
+                service = "turn_on" if onoff == "on" else "turn_off"
+                ok = await self._entry.runtime_data.skills._call(
+                    st.domain if st.domain == "media_player" else "homeassistant", service, {"entity_id": st.entity_id},
+                    user_input.context)
+                note(path="sentence", intent="HassTurnOn" if onoff == "on" else "HassTurnOff")
+                if not ok:
+                    return f"Sorry, the {st.name.lower()} didn't respond.", True
+                return acks.acknowledge(self._opt(OPT_ACK), acks.Done("HassTurnOn" if onoff == "on" else "HassTurnOff",
+                                                                      [(st.entity_id, st.name)]),
+                                        f"Turned {onoff} the {st.name.lower()}."), False
+        in_room = [st for st, area in matches if here and area == here.id]
+        if len(in_room) == 1:
+            matches = [(in_room[0], here.id)]                # "turn on the lamp" in the living room: that Lamp only,
+        elif not matches or in_room:                         # not every lamp-like light here
+            return None
+        if any(is_infrastructure(st.entity_id, st.name) for st, _a in matches) and onoff == "off":
+            return INFRA_REPLY, False
+        if not here and len(matches) == 1:
+            return None                                      # no room to go by, one match: Home Assistant finds it
+        if self._protected() and any(st.entity_id in self._protected() for st, _a in matches):
+            return None
+        areas = ar.async_get(self.hass)
+        if len(matches) == 1:
+            st, area = matches[0]
+            service = "turn_on" if onoff == "on" else "turn_off"
+            ok = await self._entry.runtime_data.skills._call(st.domain if st.domain == "media_player" else "homeassistant",
+                                                              service, {"entity_id": st.entity_id}, user_input.context)
+            note(path="sentence", intent="HassTurnOn" if onoff == "on" else "HassTurnOff")
+            where = areas.async_get_area(area).name.lower() if area and areas.async_get_area(area) else ""
+            if not ok:
+                return f"Sorry, the {st.name.lower()} didn't respond.", True
+            return acks.acknowledge(self._opt(OPT_ACK), acks.Done("HassTurnOn" if onoff == "on" else "HassTurnOff",
+                                                                  [(st.entity_id, f"{where} {st.name}".strip())]),
+                                    f"Turned {onoff} the {where} {name}."), False
+        places = [f"the {areas.async_get_area(a).name.lower()} {name}" if a and areas.async_get_area(a) else f"the {st.name}"
+                  for st, a in matches[:4]]
+        note(path="clarify")
+        return f"Which {name}, {', '.join(places[:-1])} or {places[-1]}?", False
+
+    def _partial_in_room(self, name: str, area_id: str) -> list:
+        """Devices in this room whose name holds every word said, room words and "light(s)" left out: "ceiling
+        light" -> "Kitchen ceiling". Room names alone ("kitchen lights") mean the room, so they match nothing."""
+        skills = self._entry.runtime_data.skills
+        room_words = {w for a in ar.async_get(self.hass).async_list_areas() for n in skills._area_names(a.id)
+                      for w in n.split()}
+        words = {w for w in name.split() if w not in {"light", "lights", "the", "my"} | room_words}
+        if not words:
+            return []
+        found = []
+        for st in self.hass.states.async_all():
+            if st.domain not in ("light", "switch", "fan", "media_player") or \
+                    not async_should_expose(self.hass, conversation.DOMAIN, st.entity_id) or \
+                    skills._entity_area(st.entity_id) != area_id:
+                continue
+            if words <= set(st.name.lower().replace("'s", "").split()) | set(st.name.lower().split()):
+                found.append(st)
+        return found
+
     def _guest_on(self) -> bool:
         """Guest mode; True if it can't be read, so what it guards stays refused."""
         try:
@@ -238,13 +323,21 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             _LOGGER.warning("Couldn't read guest mode; treating it as on", exc_info=True)
             return True
 
-    def _veto(self, intent_name: str, entities: list[str] | None = None) -> bool:
-        """Home Assistant intents this agent refuses to hand over: the guest-mode ones while it's on, and
-        anything on the guest mode switch while ending guest mode is protected."""
+    def _veto(self, intent_name: str, entities: list[str] | None = None) -> str | None:
+        """Why this agent keeps a Home Assistant intent from running, or None to let it run:
+        "guest" (guest mode refuses it), "admin" (the protected guest mode switch), "defer" (this agent answers
+        it better: room temperature from the room's own sensor rather than a thermostat elsewhere)."""
         if intent_name in NATIVE_GUEST_BLOCKED and self._guest_on():
-            return True
+            return "guest"
         switch = self._guest_switch()
-        return bool(switch and entities and switch in entities)
+        if switch and entities and switch in entities:
+            return "admin"
+        if intent_name == "HassClimateGetTemperature":
+            return "defer"
+        if intent_name in ("HassTurnOff", "HassToggle") and any(
+                is_infrastructure(e, (st.name if (st := self.hass.states.get(e)) else "")) for e in entities or []):
+            return "infra"
+        return None
 
     def _guest_switch(self) -> str | None:
         """The guest mode switch while it is protected; if that can't be read, the switch anyway."""
@@ -255,8 +348,11 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         except Exception:  # noqa: BLE001
             return f"switch.{DOMAIN}_guest_mode"
 
-    def _vetoed_reply(self, intent_name: str) -> str:
-        return GUEST_REPLY if intent_name in NATIVE_GUEST_BLOCKED else GUEST_ADMIN_ONLY
+    @staticmethod
+    def _vetoed_reply(reason: str | None) -> str:
+        if reason == "infra":
+            return INFRA_REPLY
+        return GUEST_REPLY if reason == "guest" else GUEST_ADMIN_ONLY
 
     def _protected(self) -> list[str]:
         """Protected doors, and the guest mode switch while protected: never by near-miss or in a list."""
@@ -308,8 +404,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         when its matcher found it ambiguous. None when it has nothing useful to add."""
         if delegated is None:                                # native first: the pipeline tried already
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
-            if delegated.vetoed:
-                return self._vetoed_reply(delegated.vetoed), False
+            if delegated.vetoed and delegated.reason != "defer":
+                return self._vetoed_reply(delegated.reason), False
             if delegated.response is not None:               # "prefer handling commands locally" is off
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
@@ -357,15 +453,23 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             note(secret=True)
         heard.append(f"{command}, passphrase (not repeated)" if phrase is not None else text)
         delegated = None
-        if first and phrase is None:                        # a one-shot passphrase is never handed over
+        if first and phrase is None and (pick := await self._name_elsewhere(text, user_input)):
+            return pick                                      # "turn off the lamp" with no lamp in this room
+        if first and phrase is None and general_knowledge(text):      # "who is queen" isn't a device question
+            delegated = native.Delegated()
+        elif first and phrase is None:
+            # a one-shot passphrase is never handed over
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
-            if delegated.vetoed:
+            if delegated.vetoed and delegated.reason != "defer":
                 note(path="native", intent=delegated.vetoed)
-                return self._vetoed_reply(delegated.vetoed), False
+                return self._vetoed_reply(delegated.reason), False
             if delegated.response is not None:
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
         match = skills.recognize(text) if skills else None
+        if not match and (query := explicit_lookup(text)) and not about_the_house(query):
+            note(path="web")                                 # asked for the web on purpose: "look up tylenol"
+            return await self._web(query), False
         if match:                                            # the integration's own sentences
             note(path="sentence")
             return await skills.async_handle(match, text, user_input), False

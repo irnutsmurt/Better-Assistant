@@ -34,8 +34,13 @@ class SecuritySkills:
     def _secret(self) -> str:
         return str(self.security().get("passphrase") or "")
 
+    def doors_protected(self) -> bool:
+        """Opening locks, garage doors and gates by voice is protected (the default): with a passphrase it needs
+        the passphrase, without one it isn't possible by voice (the app still opens them)."""
+        return bool(self.security()["require_doors"])
+
     def doors_need_passphrase(self) -> bool:
-        return bool(self._secret()) and bool(self.security()["require_doors"])
+        return bool(self._secret()) and self.doors_protected()
 
     def guest_protected(self) -> bool:
         """Ending guest mode is protected (the default). With a passphrase, it ends by voice with the
@@ -52,7 +57,7 @@ class SecuritySkills:
     def apply_door_hiding(self) -> None:
         """Keep the protected doors hidden from Assist while voice opening needs the passphrase."""
         doors = self.protected_doors()
-        if self.doors_need_passphrase():
+        if self.doors_protected():
             self.hide_from_assist(doors, "voice_lock")
             self.unhide_from_assist("voice_lock", keep=set(doors))
         else:
@@ -69,7 +74,7 @@ class SecuritySkills:
         for eid in self.protected_doors():
             for name in self._names_for(eid):
                 out[name] = eid
-                for suffix in (" lock", " door lock"):
+                for suffix in (" lock", " door lock", " door", " opener"):
                     if name.endswith(suffix) and len(name) > len(suffix) + 2:
                         out.setdefault(name[: -len(suffix)], eid)
         return out
@@ -165,6 +170,9 @@ class SecuritySkills:
         if eid not in self.protected_doors():
             return "I don't know that door."
         action = ("door", eid)
+        if self.doors_protected() and not self._secret():
+            return (f"Opening the {self._friendly(eid).lower()} by voice needs a voice passphrase. Set one in the "
+                    "Better Assistant app, or open it there.")
         if not self.doors_need_passphrase():
             # No passphrase: open only what the owner exposed to Assist, and never for a guest
             if self.guest_on():
@@ -192,6 +200,17 @@ class SecuritySkills:
         if await self._call("cover", "close_cover", {"entity_id": eid}, context):
             return f"Okay, closing the {name}."
         return f"Sorry, the {name} didn't close. Check it in Home Assistant."
+
+    async def _h_doors_status(self, slots, user_input) -> str:
+        """"Are the doors locked?": every lock, garage door and gate."""
+        states = [(self._friendly(e).lower(), st.state.replace("_", " ")) for e in self.protected_doors()
+                  if (st := self.hass.states.get(e))]
+        if not states:
+            return "I don't know of any locks or garage doors."
+        insecure = [(n, s) for n, s in states if s not in ("locked", "closed")]
+        if not insecure:
+            return "Yes, everything's " + ("locked and closed." if len(states) > 1 else f"{states[0][1]}.")
+        return " ".join(f"The {n} is {s}." for n, s in insecure)
 
     async def _h_door_status(self, slots, user_input) -> str:
         eid = slots.get("door")

@@ -29,8 +29,37 @@ HOUSE_STATE = re.compile(
     r"|\b(in|on|at) (the|my|our) (house|home)\b", re.I)
 
 
+# Questions about this household, its people or this assistant: answered here or not at all, never searched
+# on the web (they'd send private context to a search engine and get a stranger's answer).
+HOUSEHOLD = re.compile(
+    r"\b((guests?|visitors?) mode|mode for (visitors|guests)|night mode|mode (of )?night|sleep number|"
+    r"my (bed|sleep|side|notes?|calendar|reminders?|alarms?|messages?|timers?|phone|schedule)|"
+    r"the (bed|heater|heating|thermostat|cameras?|tv|television|house)\b|with the house|in here|inside now|"
+    r"(what|which) (music|song) is playing|who'?s at the (front )?door|which lights|lights? (are |is )?(on|lighted)|"
+    r"(what|which)( things?)? (do )?i have|i have (on|next|tomorrow|today|this)|coming up|what('ve| have) i got|"
+    r"next thing i have|asked you to remember|told you (to )?remember|keep for me|you keep|"
+    r"(are you )?able to do|can you do|you (know|can) (do|make)|(can|should) i ask|ask (to )?you|use you|"
+    r"talk(ing)? to you|is speaking|who am i|snooze|stopwatch|timer|it count|did i put|where (did i put|are my)|"
+    r"too (hot|cold|warm|dark|bright|loud|quiet)\b|remember me|tell (him|her|them)\b|"
+    r"(a|my|the) (meeting|appointment)\b)",
+    re.I)
+# Definitions and general knowledge stay questions even when they contain a room or device name:
+# "what is a kitchen island", "how does a garage door opener work", "who is Queen".
+GENERAL = re.compile(r"^(what|who)('s| is| are| was| were) (a|an)\b|^(define|definition of|meaning of)\b|"
+                     r"^how (does|do) (a|an|the)\b.*\bwork\b|^why (does|do|is|are) (a|an)\b|"
+                     r"^what'?s the difference\b|^who (is|are|was|were) [a-z]+( [a-z]+)?$", re.I)
+_HOUSE_ANCHOR = re.compile(r"\b(my|our|in here|at home|in the house|turned|switched|open|closed|locked|unlocked|"
+                           r"temperature|humidity|battery|playing|mode|right now)\b|\b(on|off)\s*$", re.I)
+
+
 def about_the_house(text: str) -> bool:
-    return bool(HOUSE_STATE.search(text))
+    return bool(HOUSE_STATE.search(text) or HOUSEHOLD.search(text))
+
+
+def general_knowledge(text: str) -> bool:
+    """A definition or general question that merely mentions something found at home."""
+    t = text.strip().lower().strip(" ?.!")
+    return bool(GENERAL.search(t)) and not _HOUSE_ANCHOR.search(t) and not HOUSEHOLD.search(t)
 
 
 def is_question(text: str) -> bool:
@@ -39,6 +68,8 @@ def is_question(text: str) -> bool:
 
 def looks_like_command(text: str, home_names: Iterable[str]) -> bool:
     """True for sentences that start like a command, are very short, or name a device or area."""
+    if general_knowledge(text):
+        return False
     t = " " + re.sub(r"[^a-z0-9' ]", " ", text.lower()) + " "
     if COMMAND_START.match(t.strip()):
         return True
@@ -114,3 +145,29 @@ def command_shaped(text: str) -> bool:
     if _DEVICE_FIRST.match(t) and not _REPORTED.search(t):
         return True
     return bool(_SHORT_FORM.match(t)) and not _REPORTED.search(t)
+
+
+# "look up how long to boil an egg", "search for pancake recipes", "google the population of canada":
+# asked for the web on purpose, however short ("look up tylenol").
+EXPLICIT_LOOKUP = re.compile(r"^(please |hey |can you |could you )*(look up|search (the web |online |the internet )?for|"
+                             r"search|google|ask (brave|the web|the internet)|find out)\s+(?P<query>.+)$", re.I)
+
+
+def explicit_lookup(text: str) -> str | None:
+    """The question in an explicit web request, or None."""
+    m = EXPLICIT_LOOKUP.match(text.strip().rstrip("?.!"))
+    return m.group("query").strip() if m else None
+
+
+# "turn off the lamp": the verb and the bare name, for finding which device is meant.
+ON_OFF_NAME = re.compile(r"^(please )?(turn|switch|shut) (?P<onoff>on|off) (the |my )?(?P<name>[a-z0-9' ]+?)"
+                         r"( please)?$|^(please )?(turn|switch|shut) (the |my )?(?P<name2>[a-z0-9' ]+?) "
+                         r"(?P<onoff2>on|off)( please)?$", re.I)
+
+
+def on_off_name(text: str) -> tuple[str, str] | None:
+    """("off", "lamp") for "turn off the lamp" / "switch the lamp off"."""
+    m = ON_OFF_NAME.match(" ".join(text.lower().strip(" .!?").split()))
+    if not m:
+        return None
+    return (m.group("onoff") or m.group("onoff2")), (m.group("name") or m.group("name2")).strip()

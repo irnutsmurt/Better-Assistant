@@ -279,7 +279,7 @@
       },
       "rooms_lights": {
         "title": "Rooms & lights",
-        "description": "\"Turn off the living room\" (lights, light-like switches, plugs and fans; turning off also stops media players), \"dim the kitchen by 30 percent\", \"turn off the fan in 10 minutes\".",
+        "description": "\"Turn off the living room\" switches its lights (and fans, if you choose). \"Turn off everything in the living room\" or \"everything downstairs\" also switches plugs, fans, TVs and speakers. Never locks, doors, alarms, network gear, devices hidden from Assist, or anything you leave out below. Also \"dim the kitchen by 30 percent\", \"turn off the fan in 10 minutes\".",
         "data": {
           "lights": "Lights (including light switches)",
           "enabled": "Turn this feature on",
@@ -296,7 +296,8 @@
           "protected": "Locks and doors Assist can't open in guest mode",
           "broadcast_players": "Also speak broadcasts on these media players",
           "broadcast_tts": "Text-to-speech engine for those players",
-          "include_fans": "Include fans in room on/off"
+          "include_fans": "Fans too when you say \"turn off the kitchen\" (\"everything in the kitchen\" always includes them)",
+          "room_exclude": "Leave these out of room and floor commands"
         }
       },
       "night_mode": {

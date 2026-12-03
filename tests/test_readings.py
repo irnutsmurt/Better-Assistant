@@ -56,7 +56,7 @@ def test_which_sensors_count():
     assert reading_kind("carbon_dioxide", "AG Pro CO2") == "co2"
     assert reading_kind(None, "AG Pro VOC Index") == "voc"
     assert reading_kind("humidity", "Garage temperature sensor Humidity (raw, ÷10)") is None
-    assert reading_kind("temperature", "Garage temperature") is None
+    assert reading_kind("temperature", "Garage temperature") == "temperature"     # room temperature (M2)
     assert reading_kind(None, "Kitchen light") is None
 
 

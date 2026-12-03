@@ -81,11 +81,12 @@ Or let **Voice setup** (below) do all of this for you.
 
 ### Trial: Better Assistant hears everything first (beta, off by default)
 
-In the app, **Settings > Understanding > Better Assistant hears everything first**. Every sentence then
-comes to Better Assistant, which hands Home Assistant's own commands straight back to it through the same
+In the app, **Settings > Understanding > Better Assistant hears everything first**. Every request that
+reaches the conversation agent then comes to Better Assistant first (your own sentence-trigger automations
+still answer before any agent), and it hands Home Assistant's own commands straight back to it through the same
 public function the pipeline uses, so timers, rooms, floors and exposure work exactly as before. What changes:
 
-- a ringing alarm stops on whatever is said to that speaker, even a sentence Home Assistant knows;
+- a ringing alarm stops on whatever reaches the assistant on that speaker, even a sentence Home Assistant knows;
 - guest mode also covers Home Assistant's own to-do list commands;
 - a passphrase said in one go ("open the garage door, passphrase …") isn't handed to Home Assistant's
   command matcher (Home Assistant's own voice debug history still records what speech-to-text heard);
@@ -401,9 +402,11 @@ time; someone else speaking to another speaker in those seconds would be saved u
 
 ## Roadmap
 
-- Recipes, read step by step
-- Location reminders for other people's arrival at places other than home
-- More languages
+Everyday household features still to come, each found automatically from your Home Assistant setup:
+room temperature from room sensors, room and device aliases, smarter calendar choice, explicit web
+look-ups, reminders by location for whoever is speaking, automatic night mode, weather and outdoor air
+quality, news, recipes, shopping lists, find my phone, and car fuel and battery. See
+`docs/roadmap-household-features.md` for which milestone each belongs to. More languages later.
 
 ## Development
 

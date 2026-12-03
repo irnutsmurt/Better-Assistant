@@ -29,7 +29,8 @@ TV_MODEL = re.compile(r"chromecast|google tv|android tv|\btv\b", re.I)
 CAST_GROUP_MODEL = re.compile(r"cast group", re.I)
 PERSONAL_MODEL = re.compile(r"phone|watch|pixel|galaxy|ipad|tablet", re.I)
 OUTDOOR_AREA = re.compile(r"\b(outside|outdoors?|yard|front|back|porch|patio|deck|driveway|garden|drive|"
-                          r"street|lawn|side|exterior|gate|parking|carport)\b", re.I)
+                          r"street|lawn|side|exterior|gate|parking|carport|backyard|frontyard|courtyard|"
+                          r"sideyard|terrace|balcony|veranda)\b", re.I)
 
 
 @dataclass

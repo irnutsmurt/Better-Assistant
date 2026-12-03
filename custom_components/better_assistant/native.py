@@ -132,10 +132,10 @@ async def async_delegate(hass: HomeAssistant, user_input: conversation.Conversat
         try:
             entities = _targets(hass, result) or []
         except Unavailable:
-            out.vetoed = result.intent.name
+            out.vetoed, out.reason = result.intent.name, "unknown"
             return True
-        if veto(result.intent.name, entities):
-            out.vetoed = result.intent.name
+        if reason := veto(result.intent.name, entities):
+            out.vetoed, out.reason = result.intent.name, reason
             return True
         return False
 
@@ -148,6 +148,7 @@ class Delegated:
     response: intent.IntentResponse | None = None    # Home Assistant handled it (or failed while acting)
     recognized: str | None = None                     # the intent its strict matcher found, if any
     vetoed: str | None = None                         # refused by the veto before it ran
+    reason: str | None = None                         # why: "guest", "admin", "defer" (ours answers better), …
 
     @property
     def declined_match(self) -> bool:

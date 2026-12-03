@@ -290,7 +290,7 @@ class Skills(HouseSkills, SecuritySkills):
     async def async_handle(self, match: Match, text: str, user_input: conversation.ConversationInput) -> str:
         note(intent=match.intent)
         HANDLED.set(match.intent)
-        if match.intent in TIMER_INTENTS:
+        if match.intent in TIMER_INTENTS or match.intent.startswith("Hass"):
             return await self._builtin_timer(match, text, user_input)
         if self.guest_blocks(match.intent):
             return GUEST_REPLY
@@ -298,8 +298,9 @@ class Skills(HouseSkills, SecuritySkills):
         return await handler(match.slots, user_input)
 
     async def _builtin_timer(self, match: Match, text: str, user_input: conversation.ConversationInput) -> str:
-        """Extra wordings for Home Assistant's own timers: hand the slots to the built-in intent."""
-        if not user_input.device_id:
+        """Extra wordings for Home Assistant's own intents (timers, weather, the vacuum): hand the slots to the
+        built-in intent, which does the work and the talking."""
+        if match.intent in TIMER_INTENTS and not user_input.device_id:
             return "Timers run on a voice speaker. Please ask from the speaker you want the timer on."
         slots = {k: {"value": v} for k, v in match.slots.items()}
         try:
@@ -309,9 +310,36 @@ class Skills(HouseSkills, SecuritySkills):
                 satellite_id=getattr(user_input, "satellite_id", None),
                 conversation_agent_id=user_input.agent_id)
         except intent.IntentError as err:
-            return str(err) or "Sorry, I couldn't do that with the timer."
+            return str(err) or ("Sorry, I couldn't do that with the timer." if match.intent in TIMER_INTENTS
+                                else "Sorry, I couldn't do that.")
         speech = (response.speech or {}).get("plain", {}).get("speech")
+        if not speech and match.intent == "HassGetWeather":
+            return await self._say_weather(text, [s.entity_id for s in response.matched_states])
+        if not speech and match.intent.startswith("HassVacuum"):
+            return "Okay, starting the vacuum." if match.intent == "HassVacuumStart" else "Okay, sending it back."
         return speech or "Done."
+
+    async def _say_weather(self, text: str, entities: list[str]) -> str:
+        """Home Assistant's weather intent finds the weather entity; this says it, Google style: "It's rainy and
+        52 degrees. There's an 80 percent chance of rain today." The forecast comes from weather.get_forecasts."""
+        eid = next(iter(entities), None) or next((s.entity_id for s in self.hass.states.async_all("weather")), None)
+        st = self.hass.states.get(eid) if eid else None
+        if not st:
+            return "I don't have a weather service set up."
+        condition = st.state.replace("partlycloudy", "partly cloudy").replace("clear-night", "clear").replace("-", " ")
+        temp = st.attributes.get("temperature")
+        said = f"It's {condition}" + (f" and {round(float(temp))} degrees" if isinstance(temp, (int, float)) else "") + "."
+        if re.search(r"\b(rain|umbrella|wet|showers?|storm)", text, re.I):
+            try:
+                resp = await self.hass.services.async_call("weather", "get_forecasts", {"entity_id": eid, "type": "daily"},
+                                                           blocking=True, return_response=True)
+                today = ((resp or {}).get(eid) or {}).get("forecast", [{}])[0]
+                chance = today.get("precipitation_probability")
+                if isinstance(chance, (int, float)):
+                    said += f" There's a {round(chance)} percent chance of rain today."
+            except Exception:  # noqa: BLE001 - no forecast: the current weather is still an answer
+                pass
+        return said
 
     async def _h_who_am_i(self, slots: dict, user_input) -> str:
         """"Who am I?": the signed-in user, else what voice match heard in this request."""

@@ -46,3 +46,29 @@ def test_command_shaped_rarely_rejects_real_requests():
     texts = [r["text"] for r in rows if r["intent"] in device]
     rejected = [t for t in texts if not command_shaped(t)]
     assert len(rejected) <= 0.10 * len(texts), rejected
+
+
+def test_household_questions_never_reach_the_web():
+    """Questions about this house, its people or this assistant are never searched (bench: 51 did)."""
+    from core.guards import looks_like_command
+    for text in ("um is guest mode still on", "the night mode is on?", "which is my sleep number", "what do i have on monday",
+                 "what've i got coming up next", "what are you able to do", "which person is talk to you",
+                 "can you tell me what i asked you to remember", "is everything alright with the house",
+                 "which music is playing now", "um who's at the door", "how many minute the alarm wait when I snooze?",
+                 "which lights are lighted?", "how hot is inside now", "did i put the scissors",
+                 "could you put a meeting with sam on friday at 10", "is too hot make more cold",
+                 "when I arrive home remember me for take out the trash", "when Sam arrive tell him I am in the shop",
+                 "is too dark here, up the light"):
+        assert looks_like_command(text, []), text
+
+
+def test_general_knowledge_isnt_a_failed_command():
+    """A room or device name inside a definition question doesn't make it a command."""
+    from core.guards import general_knowledge, is_question, looks_like_command
+    names = ["kitchen", "garage", "garage door", "queen"]
+    for text in ("who is queen", "define gravity", "what is a kitchen island", "how does a garage door opener work",
+                 "what's the difference between a cat and a dog", "what is an air fryer"):
+        assert general_knowledge(text) and is_question(text) and not looks_like_command(text, names), text
+    for text in ("what is the kitchen temperature", "is the garage door open", "what is my sleep number",
+                 "who is at the front door"):
+        assert not general_knowledge(text), text

@@ -212,9 +212,14 @@ async def test_near_miss_never_acts_on_doors_and_locks(h, arch, text):
 
 
 @BOTH
-async def test_home_assistants_ambiguity_answer_is_kept(h, arch):
+async def test_ambiguous_name_is_never_guessed(h, arch):
+    """Two lamps: native first keeps Home Assistant's own answer; assistant first asks which, like Google."""
     out = await pipeline_say(h, "turn off the lamp", arch)
-    assert out["speech"] == "Sorry, there are multiple devices called Lamp" and h.calls == []
+    assert h.calls == []
+    if arch == ARCH_A:
+        assert out["speech"] == "Sorry, there are multiple devices called Lamp"
+    else:
+        assert out["speech"] == "Which lamp, the living room lamp or the bedroom lamp?"
 
 
 @BOTH
