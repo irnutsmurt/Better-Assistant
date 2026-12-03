@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import BetterAssistantConfigEntry, native
 from .const import (
     CONF_API_KEY,
+    OPT_ASSISTANT_FIRST,
     DEFAULTS,
     OPT_COMPOUND,
     OPT_COUNTRY,
@@ -54,6 +55,9 @@ COMPOUND_SKILLS = frozenset({
     "NightOff", "NightOn", "NoteAdd", "ReminderAdd", "RoomOff", "RoomOn", "StopwatchStart", "StopwatchStop",
     "TvApp", "TvSource",
 })
+# Home Assistant's own intents that guest mode refuses, like ours for notes and lists.
+NATIVE_GUEST_BLOCKED = frozenset({"HassListAddItem", "HassListCompleteItem", "HassListRemoveItem",
+                                  "HassShoppingListAddItem", "HassShoppingListCompleteItem"})
 FAILURES = {
     "cap": "I've used up this month's searches, so I can't look that up until next month.",
     "empty": "I couldn't find a clear answer to that.",
@@ -163,9 +167,19 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return res["answer"]
         return FAILURES.get(res.get("reason"), "Sorry, I couldn't reach Brave Search right now.")
 
+    def _veto(self, intent_name: str) -> bool:
+        """Home Assistant intents this agent refuses to hand over (guest mode). If guest mode can't be read,
+        refuse the guarded ones."""
+        if intent_name not in NATIVE_GUEST_BLOCKED:
+            return False
+        try:
+            return self._entry.runtime_data.skills.guest_on()
+        except Exception:  # noqa: BLE001
+            return True
+
     async def _respond(self, text: str, user_input: conversation.ConversationInput,
-                       chat_log: conversation.ChatLog) -> tuple[str, bool]:
-        """(speech, is_error)."""
+                       chat_log: conversation.ChatLog) -> tuple[str | intent.IntentResponse, bool]:
+        """(speech, is_error), or Home Assistant's own response when it handled the sentence."""
         heard = self._entry.runtime_data.heard
         skills = self._entry.runtime_data.skills
         ringing = await skills.ringing_reply(text, user_input) if skills else None
@@ -184,6 +198,14 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         if phrase is not None:
             note(secret=True)
         heard.append(f"{command}, passphrase (not repeated)" if phrase is not None else text)
+        if self._opt(OPT_ASSISTANT_FIRST) and phrase is None:  # a passphrase never leaves this agent
+            native_response, vetoed = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
+            if vetoed:
+                note(path="native", intent=vetoed)
+                return GUEST_REPLY, False
+            if native_response is not None:
+                note(path="native", intent=native_response.intent.intent_type if native_response.intent else None)
+                return native_response, False
         match = skills.recognize(text) if skills else None
         if match:                                            # the integration's own sentences
             note(path="sentence")
@@ -243,8 +265,21 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         else:
             if not text:
                 note(path="empty")
-            speech, is_error = await self._respond(text, user_input, chat_log) if text else (DIDNT_CATCH, True)
-        if is_error:
+            try:
+                speech, is_error = await self._respond(text, user_input, chat_log) if text else (DIDNT_CATCH, True)
+            except Exception:
+                if not self._opt(OPT_ASSISTANT_FIRST):
+                    raise
+                # With every sentence coming here first, a fault of ours mustn't take Home Assistant's own
+                # commands down with it. (The sentence isn't logged: it may hold a passphrase.)
+                _LOGGER.exception("Better Assistant failed on a request; handing it to Home Assistant")
+                native_response, vetoed = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
+                speech, is_error = (native_response, False) if native_response and not vetoed \
+                    else ("Sorry, something went wrong.", True)
+        if isinstance(speech, intent.IntentResponse):       # Home Assistant's own, kept whole
+            response = speech
+            speech = response.speech.get("plain", {}).get("speech", "")
+        elif is_error:
             response.async_set_error(intent.IntentResponseErrorCode.NO_INTENT_MATCH, speech)
         else:
             response.async_set_speech(speech)

@@ -96,6 +96,23 @@ def _targets_exist(hass: HomeAssistant, result) -> bool:
         raise Unavailable("target check") from err
 
 
+async def async_delegate(hass: HomeAssistant, user_input: conversation.ConversationInput,
+                         chat_log: conversation.ChatLog, veto) -> tuple[intent.IntentResponse | None, str | None]:
+    """Hand a whole sentence to Home Assistant's own commands (the "prefer handling commands locally" fast
+    path, run from here instead of from the pipeline). `veto(intent_name)` may refuse an intent before it
+    runs. (Home Assistant's response, or None if it didn't take the sentence; the vetoed intent's name.)"""
+    vetoed: list[str] = []
+
+    def check(result) -> bool:
+        if veto(result.intent.name):
+            vetoed.append(result.intent.name)
+            return True
+        return False
+
+    response = await conversation.async_handle_intents(hass, user_input, chat_log, intent_filter=check)
+    return response, (vetoed[0] if vetoed else None)
+
+
 async def async_run(hass: HomeAssistant, found: Found, user_input: conversation.ConversationInput,
                     chat_log: conversation.ChatLog) -> str | None:
     """Run what async_check found. Speech, or None if Home Assistant didn't do it after all."""
