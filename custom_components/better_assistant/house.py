@@ -13,9 +13,11 @@ from homeassistant.components.homeassistant.exposed_entities import (
     DATA_EXPOSED_ENTITIES,
     async_expose_entity,
     async_get_entity_settings,
+    async_should_expose,
 )
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, intent
+from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.util import dt as dt_util
 
@@ -141,7 +143,8 @@ class HouseSkills:
     def slot_lists(self) -> dict[str, Any]:
         lists: dict[str, Any] = {}
         rooms = self._rooms()
-        lists["area"] = [n for area_id in rooms for n in self._area_names(area_id)]
+        lists["area"] = [n for a in ar.async_get(self.hass).async_list_areas() for n in self._area_names(a.id)] + \
+            [n for f in fr.async_get(self.hass).async_list_floors() for n in (f.name.lower(), *(x.lower() for x in f.aliases))]
         light_target: dict[str, str] = {}
         for area_id, room in rooms.items():
             if any(e.startswith("light.") for e in room.get("lights", [])):
@@ -202,7 +205,7 @@ class HouseSkills:
                 presets.update({k: v for k, v in preset_words(state.attributes.get("preset_modes") or []).items()
                                 if k not in ("none", "guest", "night", "guest mode", "night mode")})
         lists["climate_mode"], lists["climate_preset"] = modes, presets
-        lists["battery_thing"] = {battery_name(self._friendly(e)): e for e in self._battery_entities()}
+        lists["battery_thing"] = self._battery_names()
         lists["help_topic"] = dict(HELP_TOPICS)
         lists["door"] = self.door_names()
         lists["reading_area"] = [n for area_id in self._readings() if area_id for n in self._area_names(area_id)]
@@ -411,31 +414,67 @@ class HouseSkills:
         return f"Okay, I added {ev.title} to the {self._friendly(cal).lower()} calendar for {when}."
 
     # ------------------------------------------------------------ rooms and lights
-    async def _room(self, area_id: str, on: bool) -> str:
-        room = self._rooms().get(area_id) or {}
-        lights = [e for e in room.get("lights", []) if e.split(".", 1)[0] in DOMAINS_IN_ROOM_ON]
-        if self.setting("rooms_lights", "include_fans"):
-            lights += room.get("fans", [])
-        name = self._area_name(area_id) or "room"
-        if on:
-            if not lights:
-                return f"There are no lights in the {name.lower()}."
-            await self._call("homeassistant", "turn_on", {"entity_id": lights})
-            return f"Okay, the {name.lower()} is on."
-        players = room.get("media_players", [])
-        if lights:
-            await self._call("homeassistant", "turn_off", {"entity_id": lights})
-        for p in players:
-            await self._call("media_player", "turn_off", {"entity_id": p})
-        return f"Okay, the {name.lower()} is off."
+    def _room_targets(self, area_ids: list[str], everything: bool) -> list[str]:
+        """What "turn off the kitchen" (lights; fans too if chosen) or "turn off everything in the kitchen"
+        (lights, plugs, fans, TVs and speakers) switches. Never: devices hidden from Assist, ones the owner left
+        out, sensitive devices, network gear (discovery already leaves that out)."""
+        from .core.discovery import LIGHTISH  # noqa: PLC0415
+        from .core.safety import is_sensitive  # noqa: PLC0415
+        rooms = self._rooms()
+        excluded = set(self._section("rooms_lights").get("room_exclude") or [])
+        out: list[str] = []
+        for area_id in area_ids:
+            room = rooms.get(area_id) or {}
+            for eid in room.get("lights", []):
+                state = self.hass.states.get(eid)
+                if everything or eid.startswith("light.") or (state and LIGHTISH.search(state.name)):
+                    out.append(eid)
+            if everything or self.setting("rooms_lights", "include_fans"):
+                out += room.get("fans", [])
+            if everything:
+                out += room.get("media_players", [])
+        return [e for e in dict.fromkeys(out)
+                if e not in excluded and async_should_expose(self.hass, "conversation", e)
+                and not is_sensitive(e, (self.hass.states.get(e).attributes.get("device_class")
+                                         if self.hass.states.get(e) else None), self.protected_doors())]
+
+    async def _room(self, area_ids: list[str], on: bool, everything: bool = False, name: str = "room") -> str:
+        targets = self._room_targets(area_ids, everything)
+        if not targets:
+            return f"There are no lights in the {name.lower()}." if not everything else \
+                f"There's nothing I can turn {'on' if on else 'off'} in the {name.lower()}."
+        players = [e for e in targets if e.startswith("media_player.")]
+        rest = [e for e in targets if not e.startswith("media_player.")]
+        if rest:
+            await self._call("homeassistant", "turn_on" if on else "turn_off", {"entity_id": rest})
+        if players and not on:
+            await self._call("media_player", "turn_off", {"entity_id": players})
+        if everything:
+            return f"Okay, everything in the {name.lower()} is {'on' if on else 'off'}."
+        return f"Okay, the {name.lower()} is {'on' if on else 'off'}."
+
+    def _place(self, spoken: str) -> tuple[list[str], str] | None:
+        """A room or a floor by any of its names or aliases: (area ids, the name to say)."""
+        s = spoken.lower().strip()
+        for a in ar.async_get(self.hass).async_list_areas():
+            if s in self._area_names(a.id):
+                return [a.id], a.name
+        for f in fr.async_get(self.hass).async_list_floors():
+            if s in [f.name.lower(), *(x.lower() for x in f.aliases)]:
+                return [a.id for a in ar.async_get(self.hass).async_list_areas() if a.floor_id == f.floor_id], f.name
+        return None
 
     def _area_id(self, spoken: str) -> str | None:
         s = spoken.lower().strip()
         return next((a for a in self._rooms() if s in self._area_names(a)), None)
 
     async def _h_room_off(self, slots, user_input) -> str:
-        area = self._area_id(slots.get("area", ""))
-        return await self._room(area, False) if area else "I don't know that room."
+        place = self._place(slots.get("area", ""))
+        return await self._room(place[0], False, name=place[1]) if place else "I don't know that room."
+
+    async def _h_room_all_off(self, slots, user_input) -> str:
+        place = self._place(slots.get("area", ""))
+        return await self._room(place[0], False, everything=True, name=place[1]) if place else "I don't know that room."
 
     async def _h_room_which_lights(self, slots, user_input) -> str:
         """"what lights are on (in the kitchen)": the lights that are on, room by room."""
@@ -454,12 +493,12 @@ class HouseSkills:
         return say_lights_on(found, self._area_name(next(iter(rooms))) if slots.get("area") else None)
 
     async def _h_room_on(self, slots, user_input) -> str:
-        area = self._area_id(slots.get("area", ""))
-        return await self._room(area, True) if area else "I don't know that room."
+        place = self._place(slots.get("area", ""))
+        return await self._room(place[0], True, name=place[1]) if place else "I don't know that room."
 
     async def _run_command(self, text: str, user_input) -> str:
         match = self.recognize(text)
-        if match and match.intent in ("RoomOn", "RoomOff"):
+        if match and match.intent in ("RoomOn", "RoomOff", "RoomAllOff"):
             return await self.async_handle(match, text, user_input)
         ok, speech = await self._ha_agent(text, user_input)
         return speech if ok else ""
@@ -956,6 +995,31 @@ class HouseSkills:
                 out.append(b["entity_id"])
         return out
 
+    def _battery_names(self) -> dict[str, str]:
+        """Every way to name a battery: the sensor ("kitchen sensor"), its device ("front door lock"), the device's
+        other entities ("robo", "front door"), and a phone by its owner ("sam's phone", "sam phone")."""
+        ents, devs = er.async_get(self.hass), dr.async_get(self.hass)
+        owner = {p.get("device_id"): p.get("person") for p in self.store.detected.get("phones") or []}
+        names: dict[str, str] = {}
+        for eid in self._battery_entities():
+            names.setdefault(battery_name(self._friendly(eid)), eid)
+            reg = ents.async_get(eid)
+            dev = devs.async_get(reg.device_id) if reg and reg.device_id else None
+            if not dev:
+                continue
+            for n in (dev.name_by_user, dev.name):
+                if n:
+                    names.setdefault(battery_name(n), eid)
+            for sib in er.async_entries_for_device(ents, dev.id):
+                if sib.entity_id != eid and sib.domain not in ("sensor", "binary_sensor") and \
+                        (st := self.hass.states.get(sib.entity_id)):
+                    names.setdefault(battery_name(st.name), eid)
+            if (person := owner.get(dev.id)) and (who := self.hass.states.get(person)):
+                first = who.name.split()[0].lower()
+                for n in (f"{first}'s phone", f"{first}s phone", f"{first} phone"):
+                    names.setdefault(n, eid)
+        return {n: e for n, e in names.items() if n}
+
     def _battery_levels(self, include_personal: bool) -> list[tuple[str, int]]:
         levels = []
         for eid in self._battery_entities(include_personal):
@@ -1009,13 +1073,34 @@ class HouseSkills:
                 out.setdefault(area, {}).setdefault(kind, float(st.state))
             except ValueError:
                 continue
+        for st in self.hass.states.async_all("climate"):              # a thermostat reads its own room
+            area = self._entity_area(st.entity_id)
+            if area and isinstance(st.attributes.get("current_temperature"), (int, float)):
+                out.setdefault(area, {}).setdefault("temperature", float(st.attributes["current_temperature"]))
         return out
+
+    def _outside_reading(self, kind: str) -> float | None:
+        """Outside: a sensor in an outdoor area, else the weather entity."""
+        found = self._readings()
+        for area in self.store.detected.get("outdoor_areas") or []:
+            if kind in found.get(area, {}):
+                return found[area][kind]
+        attr = {"temperature": "temperature", "humidity": "humidity"}.get(kind)
+        for st in self.hass.states.async_all("weather"):
+            if attr and isinstance(st.attributes.get(attr), (int, float)):
+                return float(st.attributes[attr])
+        return None
 
     async def _h_reading_query(self, slots, user_input) -> str:
         """"what's the CO2", "how's the air in the bedroom", "humidity in the garage": the asker's room
         when it has that reading, else every room that does."""
         kind = slots.get("reading") or "air"
         kinds = AIR_KINDS if kind == "air" else (kind,)
+        if slots.get("outside"):
+            value = self._outside_reading(kind)
+            if value is None:
+                return "I don't have an outdoor sensor for that."
+            return say_reading(kind, [("outside", {kind: value})]).replace("in the outside", "outside")
         found = self._readings()
         has = lambda area: any(k in found.get(area, {}) for k in kinds)    # noqa: E731
         everywhere = [(self._area_name(a), v) for a, v in found.items() if has(a)]

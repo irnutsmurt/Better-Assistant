@@ -145,3 +145,29 @@ def command_shaped(text: str) -> bool:
     if _DEVICE_FIRST.match(t) and not _REPORTED.search(t):
         return True
     return bool(_SHORT_FORM.match(t)) and not _REPORTED.search(t)
+
+
+# "look up how long to boil an egg", "search for pancake recipes", "google the population of canada":
+# asked for the web on purpose, however short ("look up tylenol").
+EXPLICIT_LOOKUP = re.compile(r"^(please |hey |can you |could you )*(look up|search (the web |online |the internet )?for|"
+                             r"search|google|ask (brave|the web|the internet)|find out)\s+(?P<query>.+)$", re.I)
+
+
+def explicit_lookup(text: str) -> str | None:
+    """The question in an explicit web request, or None."""
+    m = EXPLICIT_LOOKUP.match(text.strip().rstrip("?.!"))
+    return m.group("query").strip() if m else None
+
+
+# "turn off the lamp": the verb and the bare name, for finding which device is meant.
+ON_OFF_NAME = re.compile(r"^(please )?(turn|switch|shut) (?P<onoff>on|off) (the |my )?(?P<name>[a-z0-9' ]+?)"
+                         r"( please)?$|^(please )?(turn|switch|shut) (the |my )?(?P<name2>[a-z0-9' ]+?) "
+                         r"(?P<onoff2>on|off)( please)?$", re.I)
+
+
+def on_off_name(text: str) -> tuple[str, str] | None:
+    """("off", "lamp") for "turn off the lamp" / "switch the lamp off"."""
+    m = ON_OFF_NAME.match(" ".join(text.lower().strip(" .!?").split()))
+    if not m:
+        return None
+    return (m.group("onoff") or m.group("onoff2")), (m.group("name") or m.group("name2")).strip()

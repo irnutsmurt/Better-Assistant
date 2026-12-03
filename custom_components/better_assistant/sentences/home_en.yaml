@@ -92,7 +92,12 @@ intents:
       - sentences:
           - "(turn|switch|shut) off [the] {area}"
           - "(turn|switch|shut) [the] {area} off"
-          - "turn everything off in [the] {area}"
+  RoomAllOff:
+    data:
+      - sentences:
+          - "(turn|switch|shut) (off everything|everything off) [that's on] [(in|on)] [the] {area}"
+          - "(turn|switch|shut) off (all|everything) (in|on) [the] {area}"
+          - "everything off [(in|on)] [the] {area}"
   RoomWhichLights:
     data:
       - sentences:
@@ -384,6 +389,10 @@ intents:
       - sentences:
           - "(what's|what is|how is|how's|check) the {battery_thing:thing} battery [level|now|yet|at|left]"
           - "how much battery (does|is) [the] {battery_thing:thing} (have|left|at|on)"
+          - "(what's|what is|how's|how is) {battery_thing:thing} battery [level|at|now]"
+          - "(what's|what is) the battery [level] (on|of|for) [the] {battery_thing:thing}"
+          - "is [the] {battery_thing:thing} [battery] (charged|low|dead|full|getting low)"
+          - "(how much|how) charged is [the] {battery_thing:thing}"
   BatteryPhone:
     data:
       - sentences:
@@ -396,6 +405,24 @@ intents:
           - "how much {reading} is (there|in here|in [the] house|in [the] {reading_area:area}) [right now]"
           - "(is|are) [the] [{reading_area:area}] {reading} [level|levels] [too] (ok|okay|good|bad|high|low|alright|all right|fine|safe) [(in|on) [the] ({reading_area:area}|here|house)] [right now]"
           - "[the] [{reading_area:area}] {reading} [level|levels|reading] [(in|on) [the] ({reading_area:area}|here|house)] [please]"
+      - sentences:
+          - "how (warm|cold|hot|chilly) is it [(in|on) [the] ({reading_area:area}|here|house)|inside] [right now|now]"
+          - "(how much|how many) degrees [is it] [inside|in here|in the house|(in|on) [the] {reading_area:area}]"
+          - "(what's|what is|whats) the temperature (inside|in here|in the house) [right now]"
+          - "how (warm|cold|hot) is [it in] the {reading_area:area} [right now|now]"
+          - "is it (warm|cold|hot|chilly) [(in|on) [the] ({reading_area:area}|here|house)]"
+        slots:
+          reading: temperature
+      - sentences:
+          - "(what's|what is|whats|how's|how is) [the] {reading} (outside|out there|outdoors) [right now|now|like]"
+          - "{reading} outside"
+        slots:
+          outside: "yes"
+      - sentences:
+          - "how (warm|cold|hot|chilly) is it (outside|out there|outdoors) [right now|now]"
+        slots:
+          outside: "yes"
+          reading: temperature
 
   # ------------------------------------------------------------------ guest and night mode
   GuestOn:
@@ -499,6 +526,8 @@ lists:
   # what a reading is called -> its kind (house.py / core/devices.py); speech-to-text's spellings of CO2 too
   reading:
     values:
+      - in: "(temperature|temp|temperatures)"
+        out: temperature
       - in: "co2"
         out: co2
       - in: "co 2"

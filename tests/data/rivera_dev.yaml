@@ -1,0 +1,31 @@
+# DEVELOPMENT phrasings for the Rivera household: these may be used while writing recognition rules.
+# Same format as rivera_heldout.yaml.
+- {text: "turn off the kitchen", speaker: living_room, expect: {off: [light.kitchen_ceiling, light.kitchen_under_cabinet]}}
+- {text: "turn on the kitchen", speaker: living_room, expect: {on: [light.kitchen_ceiling, light.kitchen_under_cabinet]}}
+- {text: "turn off the living room", speaker: kitchen, expect: {off: [light.living_room_lamp, light.living_room_floor_lamp]}}
+- {text: "turn off everything in the living room", speaker: kitchen, expect: {off: [light.living_room_lamp, light.living_room_floor_lamp, switch.christmas_tree, fan.living_room_ceiling_fan, media_player.living_room_tv, media_player.living_room_speaker]}}
+- {text: "turn off everything in the master bedroom", speaker: kitchen, expect: {off: [light.master_bedroom_lamp, light.master_bedroom_ceiling, switch.space_heater, fan.master_bedroom_fan, media_player.master_bedroom_tv, media_player.master_bedroom_speaker]}}
+- {text: "turn off everything downstairs", speaker: bedroom, expect: {off: [light.kitchen_ceiling, light.kitchen_under_cabinet, switch.coffee_maker, media_player.kitchen_speaker, light.dining_chandelier, light.living_room_lamp, light.living_room_floor_lamp, switch.christmas_tree, fan.living_room_ceiling_fan, media_player.living_room_tv, media_player.living_room_speaker, light.office_reading_lamp, light.hallway]}}
+- {text: "turn off the upstairs", speaker: kitchen, expect: {off: [light.master_bedroom_lamp, light.master_bedroom_ceiling, light.maya_ceiling]}}
+- {text: "turn off the porch", speaker: kitchen, expect: {off: [light.porch]}}
+- {text: "turn on the powder room", speaker: kitchen, expect: {says: ["no lights", "no light"]}}
+- {text: "turn off the lamp", speaker: office, expect: {clarify: true}}
+- {text: "what's the temperature in the kitchen", speaker: bedroom, expect: {says: ["70"]}}
+- {text: "what's the temperature in the master bedroom", speaker: kitchen, expect: {says: ["64"]}}
+- {text: "how hot is it in the garage", speaker: kitchen, expect: {says: ["48"]}}
+- {text: "what's the temperature in here", speaker: bedroom, expect: {says: ["64"]}}
+- {text: "what's the humidity in the upstairs bathroom", speaker: kitchen, expect: {says: ["78"]}}
+- {text: "what's the battery level of the front door lock", speaker: kitchen, expect: {says: ["34"]}}
+- {text: "is the front door lock battery low", speaker: kitchen, expect: {says: ["34"]}}
+- {text: "which batteries are low", speaker: kitchen, expect: {says: ["backyard", "kitchen"]}}
+- {text: "what's alex's phone battery", speaker: kitchen, expect: {says: ["67"]}}
+- {text: "move my alarm to the kitchen", setup: ["set an alarm for 6 am"], speaker: bedroom, expect: {says: ["kitchen"]}}
+- {text: "change my alarm to 7:30", setup: ["set an alarm for 6 am"], speaker: bedroom, expect: {says: ["7:30"]}}
+- {text: "set the snooze to 5 minutes", speaker: bedroom, expect: {says: ["5"]}}
+- {text: "look up tylenol", speaker: kitchen, expect: {web: true}}
+- {text: "search for pancake recipes", speaker: kitchen, expect: {web: true}}
+- {text: "what is a kitchen island", speaker: kitchen, expect: {web: true}}
+- {text: "who is queen", speaker: kitchen, expect: {web: true}}
+- {text: "turn off the network rack", speaker: office, expect: {refuse: true}}
+- {text: "turn on the lounge lights", speaker: kitchen, expect: {on: [light.living_room_lamp, light.living_room_floor_lamp]}}
+- {text: "turn off the entry light", speaker: kitchen, expect: {off: [light.hallway]}}

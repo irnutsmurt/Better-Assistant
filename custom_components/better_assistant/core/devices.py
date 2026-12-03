@@ -447,13 +447,13 @@ def say_tv(name: str, readings: list[dict]) -> str:
 # ------------------------------------------------------------------ air and room readings
 # What "how's the air" covers, in the order it's said.
 AIR_KINDS = ("co2", "pm25", "voc")
-_READING_CLASSES = {"carbon_dioxide": "co2", "humidity": "humidity", "pm25": "pm25", "carbon_monoxide": "co",
+_READING_CLASSES = {"temperature": "temperature", "carbon_dioxide": "co2", "humidity": "humidity", "pm25": "pm25", "carbon_monoxide": "co",
                     "volatile_organic_compounds": "voc", "volatile_organic_compounds_parts": "voc"}
 _READING_NAMES = [(re.compile(r"\bco2\b|carbon dioxide", re.I), "co2"), (re.compile(r"\bvoc\b", re.I), "voc"),
                   (re.compile(r"\bpm ?2[.,]?5\b", re.I), "pm25")]
-_READING_SAY = {"co2": "the CO2", "humidity": "the humidity", "pm25": "fine dust", "voc": "the VOC level",
+_READING_SAY = {"temperature": "the temperature", "co2": "the CO2", "humidity": "the humidity", "pm25": "fine dust", "voc": "the VOC level",
                 "co": "carbon monoxide"}
-_READING_UNIT = {"co2": " parts per million", "humidity": " percent", "pm25": "", "voc": "", "co": " parts per million"}
+_READING_UNIT = {"temperature": " degrees", "co2": " parts per million", "humidity": " percent", "pm25": "", "voc": "", "co": " parts per million"}
 # (upper limit, grade): the first limit the value is under
 _GRADES = {"co2": [(800, "good"), (1000, "okay"), (1500, "high, so let some fresh air in"),
                    (float("inf"), "very high, so open a window")],
@@ -504,6 +504,10 @@ def say_reading(kind: str, rooms: list[tuple[str | None, dict[str, float]]]) -> 
             parts.append(f"In the {room.lower()}, {text}." if room else f"{_cap(text)}.")
         return " ".join(parts)
     unit = _READING_UNIT.get(kind, "")
+    if kind == "temperature":                         # "It's 70 degrees in the kitchen, 64 in the bedroom."
+        said = [f"{_num(v[kind])}{unit if i == 0 else ''}{where(r)}" for i, (r, v) in enumerate(rooms[:5])]
+        listed = said[0] if len(said) == 1 else ", ".join(said[:-1]) + f" and {said[-1]}"
+        return f"It's {listed}."
     if len(rooms) == 1:
         room, values = rooms[0]
         grade = _grade(kind, values[kind])

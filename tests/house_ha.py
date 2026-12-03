@@ -102,7 +102,10 @@ ARCH_B = "assistant_first"    # every sentence to this agent, which hands Home A
 
 
 def set_arch(h, arch):
-    h.entry.options["assistant_first"] = arch == ARCH_B
+    if isinstance(h.entry.options, dict):
+        h.entry.options["assistant_first"] = arch == ARCH_B
+    elif h.entry.options.get("assistant_first") != (arch == ARCH_B):     # a real config entry
+        h.hass.config_entries.async_update_entry(h.entry, options={**h.entry.options, "assistant_first": arch == ARCH_B})
 
 
 async def pipeline_say(h, text, arch, satellite_id=None, device_id=None, conversation_id=None):
