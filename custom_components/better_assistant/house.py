@@ -144,9 +144,7 @@ class HouseSkills:
     def slot_lists(self) -> dict[str, Any]:
         lists: dict[str, Any] = {}
         rooms = self._rooms()
-        lists["area"] = [n for a in ar.async_get(self.hass).async_list_areas() for n in self._area_names(a.id)] + \
-            list(self._short_area_names()) + \
-            [n for f in fr.async_get(self.hass).async_list_floors() for n in (f.name.lower(), *(x.lower() for x in f.aliases))]
+        lists["area"] = list(self.places())
         light_target: dict[str, str] = {}
         for area_id, room in rooms.items():
             if any(e.startswith("light.") for e in room.get("lights", [])):
@@ -479,18 +477,27 @@ class HouseSkills:
         full = {n for a in ar.async_get(self.hass).async_list_areas() for n in self._area_names(a.id)}
         return {w: next(iter(ids)) for w, ids in seen.items() if len(ids) == 1 and w not in full}
 
+    def places(self) -> dict[str, tuple[list[str], str]]:
+        """Every way to say a room or floor -> (area ids, the name to say back): area names and aliases, floor
+        names and aliases, and an unambiguous short form ("bedroom" for the only "... Bedroom"). One source for
+        room commands, the device resolver and the sentence lists."""
+        areas = ar.async_get(self.hass)
+        out: dict[str, tuple[list[str], str]] = {}
+        for a in areas.async_list_areas():
+            for n in self._area_names(a.id):
+                out[n] = ([a.id], a.name)
+        for word, area_id in self._short_area_names().items():
+            if (a := areas.async_get_area(area_id)):
+                out.setdefault(word, ([a.id], a.name))
+        for f in fr.async_get(self.hass).async_list_floors():
+            ids = [a.id for a in areas.async_list_areas() if a.floor_id == f.floor_id]
+            for n in (f.name.lower(), *(x.lower() for x in f.aliases)):
+                out.setdefault(n, (ids, f.name))
+        return out
+
     def _place(self, spoken: str) -> tuple[list[str], str] | None:
         """A room or a floor by any of its names or aliases: (area ids, the name to say)."""
-        s = spoken.lower().strip()
-        for a in ar.async_get(self.hass).async_list_areas():
-            if s in self._area_names(a.id):
-                return [a.id], a.name
-        if (area_id := self._short_area_names().get(s)) and (a := ar.async_get(self.hass).async_get_area(area_id)):
-            return [a.id], a.name
-        for f in fr.async_get(self.hass).async_list_floors():
-            if s in [f.name.lower(), *(x.lower() for x in f.aliases)]:
-                return [a.id for a in ar.async_get(self.hass).async_list_areas() if a.floor_id == f.floor_id], f.name
-        return None
+        return self.places().get(spoken.lower().strip())
 
     def _area_id(self, spoken: str) -> str | None:
         s = spoken.lower().strip()

@@ -13,7 +13,7 @@ import re
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry as ar, entity_registry as er, floor_registry as fr, intent
+from homeassistant.helpers import area_registry as ar, entity_registry as er, intent
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -281,16 +281,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         return out
 
     def _places(self) -> dict[str, list[str]]:
-        """Every spoken room and floor name (and unambiguous short ones like "bedroom") -> area ids."""
-        skills = self._entry.runtime_data.skills
-        areas = ar.async_get(self.hass)
-        out = {n: [a.id] for a in areas.async_list_areas() for n in skills._area_names(a.id)}
-        out.update({w: [a] for w, a in skills._short_area_names().items()})
-        for f in fr.async_get(self.hass).async_list_floors():
-            ids = [a.id for a in areas.async_list_areas() if a.floor_id == f.floor_id]
-            for n in (f.name.lower(), *(x.lower() for x in f.aliases)):
-                out.setdefault(n, ids)
-        return out
+        return {name: ids for name, (ids, _say) in self._entry.runtime_data.skills.places().items()}
 
     def _pick_named(self, text: str, user_input) -> tuple[str, str, resolve.Resolution] | None:
         """(on/off, the name said, the device(s) it means) for "turn off the lamp (in the bedroom)", or None when

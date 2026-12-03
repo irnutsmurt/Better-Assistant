@@ -248,8 +248,9 @@ garage door") is never taken over.
 Under **Configure > Security** you can set a passphrase. It's stored with the integration, never
 shown again, never logged and never spoken. Case, spaces and punctuation don't matter.
 
-- **Locks, garage doors and gates** (the ones listed under Guest mode): opening or unlocking them by
-  voice needs the passphrase. Say it in one go ("open the garage door, passphrase purple monkey"), or on
+- **Locks, garage doors and gates** (the ones listed under Guest mode) are protected by default: opening
+  or unlocking them by voice needs the passphrase, and without one they don't open by voice at all (open
+  them from the Home Assistant app). Say it in one go ("open the garage door, passphrase purple monkey"), or on
   a voice speaker just say "open the garage door" and answer the question. Closing, locking and asking
   "is the garage door open" need nothing. While this is on, those doors are hidden from Home
   Assistant's own voice commands (which would otherwise open them without asking); their earlier
@@ -265,10 +266,15 @@ shown again, never logged and never spoken. Case, spaces and punctuation don't m
 - The one-shot form is kept out of "what did you hear". Home Assistant itself may still keep the
   spoken text in its voice pipeline debug view, so prefer the ask-and-answer form on a speaker.
 
-> **Without a passphrase**, a door opens by voice only if you've exposed it to Assist yourself
-> (Home Assistant hides locks by default), and never while guest mode is on. Anyone who can talk to a
-> speaker can then open it. Guest mode stays protected: only an administrator can end it. Set a passphrase
-> if your speakers can be heard from outside or by guests.
+> **Changed in 0.2.12 (secure by default).** Home Assistant exposes garage doors to Assist by default, so
+> before this version anyone who could talk to a speaker could open one when no passphrase was set. Now
+> locks, garage doors and gates don't open by voice until you set a voice passphrase; closing and locking
+> still work. If you had already turned "Require passphrase to open locks and doors by voice" off, that
+> choice is kept. Turning it off (Settings > Devices & services > Better Assistant > Configure > Security)
+> lets anyone who can talk to a speaker open them, and never while guest mode is on.
+>
+> **Also new:** power to network gear, servers and storage (a router or NAS plug) is never switched off
+> by voice; use the app. Guest mode stays protected: only an administrator can end it without a passphrase.
 
 While guest mode is on, the Notes, Reminders and Messages lists are hidden from Assist too, and
 reading messages, casting cameras and "what did you hear" are turned down.
