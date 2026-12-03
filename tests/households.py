@@ -249,7 +249,6 @@ def rivera() -> Household:
                 E("calendar", "alex_work", "Alex work", "off", {"supported_features": 0}),
                 E("calendar", "holidays", "Holidays", "off", {"supported_features": 0})]),
             D("lists", "Lists", None, "local_todo", [
-                E("todo", "shopping_list", "Shopping list", "2", {"supported_features": 15}),
                 E("todo", "chores", "Chores", "1", {"supported_features": 15})]),
             D("met", "Home weather", None, "met", [
                 E("weather", "home", "Home", "rainy", {"temperature": 52, "humidity": 80, "temperature_unit": "°F",
@@ -343,6 +342,16 @@ async def build_household(tmp_path, household: Household, options: dict[str, Any
     hass.config.components.add("http")
     for domain in ("homeassistant", "conversation", "intent", "assist_pipeline"):
         assert await async_setup_component(hass, domain, {}), domain
+    # The device integrations themselves, with no devices: they register Home Assistant's own voice intents
+    # (pause, volume, vacuum, thermostat, weather, …), which then call the recorded services below.
+    for domain in ("light", "switch", "fan", "cover", "lock", "climate", "media_player", "vacuum", "weather"):
+        await async_setup_component(hass, domain, {})
+    # Home Assistant's own Shopping list, really set up (it keeps its items in this test's config folder)
+    shopping = config_entries.ConfigEntry(
+        version=1, minor_version=1, domain="shopping_list", title="Shopping list", data={}, source="user",
+        options={}, unique_id="shopping_list", discovery_keys={}, subentries_data=None)
+    await hass.config_entries.async_add(shopping)
+    await hass.async_block_till_done()
 
     floors, areas, devs, ents = fr.async_get(hass), ar.async_get(hass), dr.async_get(hass), er.async_get(hass)
     floor_ids = {fid: floors.async_create(name, aliases=set(al)).floor_id for fid, name, al in household.floors}
@@ -369,9 +378,8 @@ async def build_household(tmp_path, household: Household, options: dict[str, Any
         calls.append((call.domain, str(call.service), call.data.get("entity_id")))
 
     for domain, services in RECORDED.items():
-        for svc in services:
-            if not hass.services.has_service(domain, svc):
-                hass.services.async_register(domain, svc, record)
+        for svc in services:                     # replaces the integrations' own entity services: recorded
+            hass.services.async_register(domain, svc, record)
 
     async def get_events(call) -> ServiceResponse:
         calls.append(("calendar", "get_events", call.data.get("entity_id")))

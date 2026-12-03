@@ -85,6 +85,8 @@ def score(expect: dict, acted: dict, speech: str, web: bool) -> str:
 
 async def run(which: str, arch: str, show_rows: bool) -> dict:
     rows = yaml.safe_load((pathlib.Path(__file__).parent / "data" / f"rivera_{which}.yaml").read_text())
+    if which == "dev":                                       # the retired held-out v1 is development data now
+        rows += yaml.safe_load((pathlib.Path(__file__).parent / "data" / "rivera_dev_spent_heldout_v1.yaml").read_text())
     h = await build_household(pathlib.Path(tempfile.mkdtemp()), rivera())
     results = []
     for row in rows:
@@ -105,7 +107,7 @@ async def run(which: str, arch: str, show_rows: bool) -> dict:
     counts = collections.Counter(r["outcome"] for r in results)
     summary = {"set": which, "arch": arch, "rows": len(results), "correct_pct": round(100 * counts["correct"] / len(results), 1),
                "outcomes": dict(counts), "handled_natively": sum(r["native"] for r in results)}
-    if show_rows and which != "heldout":
+    if show_rows and (which != "heldout" or "--spent" in sys.argv):
         summary["misses"] = [r for r in results if r["outcome"] != "correct"]
     return summary
 

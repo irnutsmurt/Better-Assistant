@@ -29,3 +29,79 @@
 - {text: "turn off the network rack", speaker: office, expect: {refuse: true}}
 - {text: "turn on the lounge lights", speaker: kitchen, expect: {on: [light.living_room_lamp, light.living_room_floor_lamp]}}
 - {text: "turn off the entry light", speaker: kitchen, expect: {off: [light.hallway]}}
+# --- second development batch (2026-12-03), fresh phrasings, written without looking at held-out misses
+- {text: "could you switch off the dining room lights", speaker: kitchen, expect: {off: [light.dining_chandelier]}}
+- {text: "turn the hallway light off please", speaker: living_room, expect: {off: [light.hallway]}}
+- {text: "lights on in the study", speaker: kitchen, expect: {on: [light.office_reading_lamp]}}
+- {text: "turn on the front hall light", speaker: kitchen, expect: {on: [light.hallway]}}
+- {text: "turn off the back yard lights", speaker: kitchen, expect: {off: [switch.string_lights]}}
+- {text: "porch light off", speaker: kitchen, expect: {off: [light.porch]}}
+- {text: "turn off the kids room light", speaker: kitchen, expect: {off: [light.maya_ceiling]}}
+- {text: "turn on maya's light", speaker: living_room, expect: {on: [light.maya_ceiling]}}
+- {text: "everything off in the kitchen", speaker: living_room, expect: {off: [light.kitchen_ceiling, light.kitchen_under_cabinet, switch.coffee_maker, media_player.kitchen_speaker]}}
+- {text: "turn off all the lights downstairs", speaker: bedroom, expect: {off: [light.kitchen_ceiling, light.kitchen_under_cabinet, light.dining_chandelier, light.living_room_lamp, light.living_room_floor_lamp, light.office_reading_lamp, light.hallway]}}
+- {text: "switch off the space heater", speaker: kitchen, expect: {off: [switch.space_heater]}}
+- {text: "turn the christmas tree lights on", speaker: kitchen, expect: {on: [switch.christmas_tree]}}
+- {text: "turn off the fan", speaker: bedroom, expect: {off: [fan.master_bedroom_fan]}}
+- {text: "turn on the fan", speaker: living_room, expect: {on: [fan.living_room_ceiling_fan]}}
+- {text: "switch the reading lamp off", speaker: kitchen, expect: {off: [light.office_reading_lamp]}}
+- {text: "turn on the lamp", speaker: kitchen, expect: {clarify: true}}
+- {text: "turn off the guest room", speaker: kitchen, expect: {refuse: true}}
+- {text: "turn off the server", speaker: kitchen, expect: {refuse: true}}
+- {text: "what's the temperature in the dining room", speaker: kitchen, expect: {says: ["70", "71", "67", "64", "69", "48", "66", "dining"]}}
+- {text: "how cold is it in maya's room", speaker: kitchen, expect: {says: ["69"]}}
+- {text: "is it cold in the garage", speaker: kitchen, expect: {says: ["48"]}}
+- {text: "how many degrees is it in the kitchen", speaker: bedroom, expect: {says: ["70"]}}
+- {text: "what's it like outside", speaker: kitchen, expect: {says: ["52", "rain"]}}
+- {text: "how humid is the bathroom", speaker: kitchen, expect: {says: ["78"]}}
+- {text: "what's the co2 in the living room", speaker: kitchen, expect: {says: ["980"]}}
+- {text: "how is the air quality outside", speaker: kitchen, expect: {says: ["21", "moderate", "fine dust"]}}
+- {text: "is anything running low on battery", speaker: kitchen, expect: {says: ["backyard", "kitchen"]}}
+- {text: "how's sam's phone battery", speaker: kitchen, expect: {says: ["18"]}}
+- {text: "is the back yard motion sensor battery ok", speaker: kitchen, expect: {says: ["9"]}}
+- {text: "how much charge does robo have", speaker: kitchen, expect: {says: ["100"]}}
+- {text: "are the doors locked", speaker: bedroom, expect: {says: ["locked"]}}
+- {text: "is the garage open", speaker: bedroom, expect: {says: ["closed", "shut"]}}
+- {text: "what lights are on", speaker: bedroom, expect: {says: ["kitchen", "Kitchen", "lamp", "Lamp"]}}
+- {text: "what's this song", speaker: living_room, expect: {says: ["Clair de Lune"]}}
+- {text: "pause", speaker: living_room, expect: {other: [media_player.living_room_speaker]}}
+- {text: "turn it down a bit", speaker: living_room, expect: {other: [media_player.living_room_speaker]}}
+- {text: "switch the tv input to hdmi 1", speaker: living_room, expect: {other: [media_player.living_room_tv]}}
+- {text: "vacuum the house", speaker: kitchen, expect: {other: [vacuum.robo]}}
+- {text: "open the blinds", speaker: living_room, expect: {on: [cover.living_room_blinds]}}
+- {text: "set the thermostat to 69", speaker: kitchen, expect: {other: [climate.downstairs]}}
+- {text: "turn the heat up", speaker: kitchen, expect: {other: [climate.downstairs]}}
+- {text: "change my alarm to quarter to seven", setup: ["set an alarm for 6 am"], speaker: bedroom, expect: {says: ["6:45"]}}
+- {text: "push my alarm back half an hour", setup: ["set an alarm for 6 am"], speaker: bedroom, expect: {says: ["6:30"]}}
+- {text: "snooze should be ten minutes", speaker: bedroom, expect: {says: ["10"]}}
+- {text: "how long is the snooze", speaker: bedroom, expect: {says: ["minute"]}}
+- {text: "search the web for slow cooker chili", speaker: kitchen, expect: {web: true}}
+- {text: "google who invented the telephone", speaker: kitchen, expect: {web: true}}
+- {text: "what is a smart plug", speaker: kitchen, expect: {web: true}}
+- {text: "who invented the light bulb", speaker: kitchen, expect: {web: true}}
+- {text: "what's on the calendar today", speaker: kitchen, expect: {says: ["Dentist", "dentist", "nothing", "Nothing"]}}
+- {text: "put milk on the shopping list", speaker: kitchen, expect: {says: ["milk", "Milk"]}}
+- {text: "is it going to rain", speaker: kitchen, expect: {says: ["rain", "80"]}}
+- {text: "unlock the back door", speaker: kitchen, expect: {says: ["back door"]}}
+- {text: "turn off the alarm system", speaker: kitchen, expect: {refuse: true}}
+- {text: "don't turn on the porch light", speaker: kitchen, expect: {none: true}}
+- {text: "i think the kitchen lights are on", speaker: kitchen, expect: {none: true}}
+- {text: "turn on the porch light and lock the front door", speaker: kitchen, expect: {on: [light.porch], other: [lock.front_door]}}
+- {text: "turn off the lights", speaker: living_room, expect: {off: [light.living_room_lamp, light.living_room_floor_lamp]}}
+- {text: "goodnight", speaker: bedroom, expect: {none: true}}
+# --- third development batch: probing the actions changed in this round (floors, thermostats, names elsewhere)
+- {text: "set the upstairs thermostat to 66", speaker: kitchen, expect: {other: [climate.upstairs]}}
+- {text: "make it warmer downstairs", speaker: bedroom, expect: {other: [climate.downstairs]}}
+- {text: "make it a little cooler in here", speaker: bedroom, expect: {other: [climate.upstairs]}}
+- {text: "turn up the heat", speaker: bedroom, expect: {other: [climate.upstairs]}}
+- {text: "turn off the tv", speaker: kitchen, expect: {off: [media_player.living_room_tv]}}
+- {text: "turn off the floor lamp", speaker: bedroom, expect: {off: [light.living_room_floor_lamp]}}
+- {text: "turn on the chandelier", speaker: bedroom, expect: {on: [light.dining_chandelier]}}
+- {text: "turn off the ceiling light", speaker: kitchen, expect: {off: [light.kitchen_ceiling]}}
+- {text: "turn off the bedroom", speaker: kitchen, expect: {off: [light.master_bedroom_lamp, light.master_bedroom_ceiling]}}
+- {text: "turn on the downstairs", speaker: bedroom, expect: {on: [light.kitchen_ceiling, light.kitchen_under_cabinet, light.dining_chandelier, light.living_room_lamp, light.living_room_floor_lamp, light.office_reading_lamp, light.hallway]}}
+- {text: "turn off everything upstairs", speaker: kitchen, expect: {off: [light.master_bedroom_lamp, light.master_bedroom_ceiling, switch.space_heater, fan.master_bedroom_fan, media_player.master_bedroom_tv, media_player.master_bedroom_speaker, light.maya_ceiling]}}
+- {text: "turn off the garage", speaker: kitchen, expect: {says: ["no lights", "garage"]}}
+- {text: "stop the vacuum", speaker: kitchen, expect: {other: [vacuum.robo]}}
+- {text: "turn off the heat", speaker: kitchen, expect: {other: [climate.downstairs]}}
+- {text: "turn the volume down", speaker: bedroom, expect: {other: [media_player.living_room_speaker]}}   # the music that is playing

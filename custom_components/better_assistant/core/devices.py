@@ -193,9 +193,12 @@ def find_battery(spoken: str, batteries: dict[str, str]) -> str | None:
     if s in batteries:
         return batteries[s]
     words = set(s.split())
+    joined = s.replace(" ", "")
     best, score = None, 0
     for name, eid in batteries.items():
         overlap = len(words & set(name.split()))
+        if name.replace(" ", "") in joined:                  # "back yard motion sensor" ~ "backyard motion"
+            overlap += 2
         if overlap > score:
             best, score = eid, overlap
     return best

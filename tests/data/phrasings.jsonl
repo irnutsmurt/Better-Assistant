@@ -943,7 +943,7 @@
 {"intent": "NONE", "style": "casual", "text": "what's the history of the thermostat"}
 {"intent": "NONE", "style": "casual", "text": "what temperature should i cook chicken to"}
 {"intent": "NONE", "style": "casual", "text": "what's the temperature in paris"}
-{"intent": "NONE", "style": "casual", "text": "is it going to rain today"}
+{"intent": "HassGetWeather", "style": "casual", "text": "is it going to rain today"}
 {"intent": "NONE", "style": "casual", "text": "how long do you boil an egg"}
 {"intent": "NONE", "style": "casual", "text": "how do you spell necessary"}
 {"intent": "NONE", "style": "casual", "text": "what does snooze mean"}

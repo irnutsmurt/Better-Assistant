@@ -40,7 +40,7 @@ from .core.guards import (about_the_house, command_shaped, explicit_lookup, gene
 from .core.normalize import tidy
 from .core.router import local_answer
 from .core import acks
-from .core.safety import is_sensitive, lets_in
+from .core.safety import is_infrastructure, is_sensitive, lets_in
 from .skills import ACTS, HANDLED
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
@@ -76,6 +76,8 @@ NATIVE_QUERIES = frozenset({"HassGetState", "HassClimateGetTemperature", "HassGe
 # Home Assistant errors worth repeating: it understood the request but the device or room didn't fit.
 USEFUL_NATIVE_ERRORS = frozenset({intent.IntentResponseErrorCode.NO_VALID_TARGETS,
                                   intent.IntentResponseErrorCode.FAILED_TO_HANDLE})
+INFRA_REPLY = ("I don't turn off network or server power by voice: it could cut off the internet and Home Assistant. "
+               "You can switch it in the Home Assistant app.")
 FAILURES = {
     "cap": "I've used up this month's searches, so I can't look that up until next month.",
     "empty": "I couldn't find a clear answer to that.",
@@ -249,8 +251,28 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             names = {st.name.lower(), *(a.lower() for a in (reg.aliases if reg else ()) if isinstance(a, str))}
             if name in names:
                 matches.append((st, self._entry.runtime_data.skills._entity_area(st.entity_id)))
-        if not matches or (here and any(area == here.id for _st, area in matches)):
-            return None                                      # one here (Home Assistant picks it) or none at all
+        if here and not any(area == here.id for _st, area in matches):
+            partial = self._partial_in_room(name, here.id)   # "the ceiling light" in the kitchen: "Kitchen ceiling"
+            if len(partial) == 1:
+                matches = [(partial[0], here.id)]
+                st = partial[0]
+                service = "turn_on" if onoff == "on" else "turn_off"
+                ok = await self._entry.runtime_data.skills._call(
+                    st.domain if st.domain == "media_player" else "homeassistant", service, {"entity_id": st.entity_id},
+                    user_input.context)
+                note(path="sentence", intent="HassTurnOn" if onoff == "on" else "HassTurnOff")
+                if not ok:
+                    return f"Sorry, the {st.name.lower()} didn't respond.", True
+                return acks.acknowledge(self._opt(OPT_ACK), acks.Done("HassTurnOn" if onoff == "on" else "HassTurnOff",
+                                                                      [(st.entity_id, st.name)]),
+                                        f"Turned {onoff} the {st.name.lower()}."), False
+        in_room = [st for st, area in matches if here and area == here.id]
+        if len(in_room) == 1:
+            matches = [(in_room[0], here.id)]                # "turn on the lamp" in the living room: that Lamp only,
+        elif not matches or in_room:                         # not every lamp-like light here
+            return None
+        if any(is_infrastructure(st.entity_id, st.name) for st, _a in matches) and onoff == "off":
+            return INFRA_REPLY, False
         if not here and len(matches) == 1:
             return None                                      # no room to go by, one match: Home Assistant finds it
         if self._protected() and any(st.entity_id in self._protected() for st, _a in matches):
@@ -273,6 +295,25 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         note(path="clarify")
         return f"Which {name}, {', '.join(places[:-1])} or {places[-1]}?", False
 
+    def _partial_in_room(self, name: str, area_id: str) -> list:
+        """Devices in this room whose name holds every word said, room words and "light(s)" left out: "ceiling
+        light" -> "Kitchen ceiling". Room names alone ("kitchen lights") mean the room, so they match nothing."""
+        skills = self._entry.runtime_data.skills
+        room_words = {w for a in ar.async_get(self.hass).async_list_areas() for n in skills._area_names(a.id)
+                      for w in n.split()}
+        words = {w for w in name.split() if w not in {"light", "lights", "the", "my"} | room_words}
+        if not words:
+            return []
+        found = []
+        for st in self.hass.states.async_all():
+            if st.domain not in ("light", "switch", "fan", "media_player") or \
+                    not async_should_expose(self.hass, conversation.DOMAIN, st.entity_id) or \
+                    skills._entity_area(st.entity_id) != area_id:
+                continue
+            if words <= set(st.name.lower().replace("'s", "").split()) | set(st.name.lower().split()):
+                found.append(st)
+        return found
+
     def _guest_on(self) -> bool:
         """Guest mode; True if it can't be read, so what it guards stays refused."""
         try:
@@ -293,6 +334,9 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return "admin"
         if intent_name == "HassClimateGetTemperature":
             return "defer"
+        if intent_name in ("HassTurnOff", "HassToggle") and any(
+                is_infrastructure(e, (st.name if (st := self.hass.states.get(e)) else "")) for e in entities or []):
+            return "infra"
         return None
 
     def _guest_switch(self) -> str | None:
@@ -306,6 +350,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
 
     @staticmethod
     def _vetoed_reply(reason: str | None) -> str:
+        if reason == "infra":
+            return INFRA_REPLY
         return GUEST_REPLY if reason == "guest" else GUEST_ADMIN_ONLY
 
     def _protected(self) -> list[str]:

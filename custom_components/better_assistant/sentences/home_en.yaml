@@ -28,6 +28,7 @@ intents:
           - "turn it up"
           - "turn (the music|this) up"
           - "turn up the music"
+          - "turn the volume up [a bit|a little]"
           - "make (it|the music) louder"
   MusicQuieter:
     data:
@@ -36,6 +37,7 @@ intents:
           - "turn it down"
           - "turn (the music|this) down"
           - "turn down the music"
+          - "turn the volume down [a bit|a little]"
           - "make (it|the music) (quieter|softer)"
   MusicStop:
     data:
@@ -92,6 +94,8 @@ intents:
       - sentences:
           - "(turn|switch|shut) off [the] {area}"
           - "(turn|switch|shut) [the] {area} off"
+          - "(turn|switch|shut) off [the] {switch_light_area:area} light[s]"
+          - "(turn|switch|shut) [the] {switch_light_area:area} light[s] off"
   RoomAllOff:
     data:
       - sentences:
@@ -115,6 +119,8 @@ intents:
       - sentences:
           - "(turn|switch) on [the] {area}"
           - "(turn|switch) [the] {area} on"
+          - "(turn|switch) on [the] {switch_light_area:area} light[s]"
+          - "(turn|switch) [the] {switch_light_area:area} light[s] on"
   DelayedCommand:
     data:
       - sentences:
@@ -183,10 +189,40 @@ intents:
           - "make [the] {light_target} (cooler|whiter|colder)"
 
   # ------------------------------------------------------------------ climate
+  ClimateSet:
+    data:
+      - sentences:
+          - "(set|put|change) [the] [{area}] (thermostat|heat|heating) (to|at|on) {temperature} [degrees]"
+          - "(set|put|change) [the] (thermostat|heat|heating) (in|on|for) [the] {area} (to|at) {temperature} [degrees]"
+          - "(make|set) it {temperature} degrees [(in|on) [the] {area}|in here]"
+  HassVacuumStart:
+    data:
+      - sentences:
+          - "vacuum [the] (house|floor|floors|downstairs|upstairs|place|living room|kitchen)"
+          - "(start|run) [the] (robot vacuum|robot|vacuum cleaner|robot cleaner)"
+          - "clean the (house|floor|floors)"
+  HassVacuumReturnToBase:
+    data:
+      - sentences:
+          - "(stop|pause) [the] (vacuum|vacuuming|robot vacuum|robot)"
+          - "send [the] (vacuum|robot vacuum|robot) (home|back|to its dock|to the dock)"
+  HassGetWeather:
+    data:
+      - sentences:
+          - "(is it|it is) (going to|gonna) rain [today]"
+          - "(will|is) it rain[ing] [today|right now|outside]"
+          - "what's it like (outside|out there)"
+          - "do i need (an umbrella|a coat|a jacket) [today]"
+  DoorsStatus:
+    data:
+      - sentences:
+          - "(are|is) (the|all the|all [of] the|any [of] the|any) doors (locked|closed|shut|open|unlocked)"
+          - "is (the house|everything) locked [up]"
+          - "did i (lock|close) (up|the doors|all the doors)"
   ClimateWarmer:
     data:
       - sentences:
-          - "make it [{deg:degrees} degree[s]] (warmer|hotter)"
+          - "make it [a] [bit|little] [{deg:degrees} degree[s]] (warmer|hotter) [(in|on)] [the] [{area}]"
           - "turn up the (heat|thermostat|temperature)"
           - "(raise|increase|bump up) the (temperature|thermostat|heat) [by {deg:degrees} degree[s]]"
           - "(i'm|i am) (cold|freezing|chilly)"
@@ -194,7 +230,8 @@ intents:
   ClimateCooler:
     data:
       - sentences:
-          - "make it [{deg:degrees} degree[s]] (cooler|colder)"
+          - "make it [a] [bit|little] [{deg:degrees} degree[s]] (cooler|colder) (in|on) [the] {area}"
+          - "make it [a] [bit|little] [{deg:degrees} degree[s]] (cooler|colder) [in here]"
           - "turn down the (heat|thermostat|temperature)"
           - "(lower|decrease|bump down) the (temperature|thermostat|heat) [by {deg:degrees} degree[s]]"
           - "(i'm|i am) (hot|warm|boiling|too warm)"
@@ -389,6 +426,10 @@ intents:
       - sentences:
           - "(what's|what is|how is|how's|check) the {battery_thing:thing} battery [level|now|yet|at|left]"
           - "how much battery (does|is) [the] {battery_thing:thing} (have|left|at|on)"
+          - "is [the] {battery_thing:thing} battery (ok|okay|alright|all right|good|fine)"
+      - sentences:
+          - "(is|are) [the] {text} batter(y|ies) (ok|okay|alright|all right|good|fine|low|dead|charged|getting low)"
+          - "(what's|what is|how's|how is) the battery (on|of|for) [the] {text}"
           - "(what's|what is|how's|how is) {battery_thing:thing} battery [level|at|now]"
           - "(what's|what is) the battery [level] (on|of|for) [the] {battery_thing:thing}"
           - "is [the] {battery_thing:thing} [battery] (charged|low|dead|full|getting low)"
@@ -413,6 +454,10 @@ intents:
           - "is it (warm|cold|hot|chilly) [(in|on) [the] ({reading_area:area}|here|house)]"
         slots:
           reading: temperature
+      - sentences:
+          - "how (humid|damp|dry) is [it] [(in|on)] [the] [{reading_area:area}|here|house] [right now|now]"
+        slots:
+          reading: humidity
       - sentences:
           - "(what's|what is|whats|how's|how is) [the] {reading} (outside|out there|outdoors) [right now|now|like]"
           - "{reading} outside"
@@ -524,6 +569,8 @@ lists:
   reading_area:
     values: []
   # what a reading is called -> its kind (house.py / core/devices.py); speech-to-text's spellings of CO2 too
+  temperature:
+    range: {from: 5, to: 95}
   reading:
     values:
       - in: "(temperature|temp|temperatures)"

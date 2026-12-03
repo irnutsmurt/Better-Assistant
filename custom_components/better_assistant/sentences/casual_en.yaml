@@ -112,6 +112,7 @@ intents:
           - "(make|change|set) [the|my] snooze [time|length|duration] [to|for] [be] {any_minutes:minutes} minute[s] [long] [from now on]"
           - "i want [the|my] snooze to be {any_minutes:minutes} minute[s] [long]"
           - "snooze [time|length|duration] {any_minutes:minutes} minute[s]"
+          - "[the|my] snooze (should be|to be|needs to be|must be) {any_minutes:minutes} minute[s] [long]"
   AlarmSnoozeQuery:
     data:
       - sentences:
