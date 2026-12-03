@@ -30,7 +30,8 @@ async def h(tmp_path):
 @BOTH
 async def test_native_command_same_result(h, arch):
     out = await pipeline_say(h, "kitchen lights off please", arch)
-    assert out["speech"] == "Turned off the lights"
+    # A: Home Assistant answers itself. B: the same command, acknowledged in the default short style.
+    assert out["speech"] == ("Turned off the lights" if arch == ARCH_A else "Okay.")
     assert [c[2] for c in h.calls] == [["light.kitchen_ceiling"], ["light.kitchen_under_cabinet"]]
     assert out["processed_locally"] is (arch == ARCH_A)        # B: the pipeline sees our agent answer
 
@@ -150,7 +151,7 @@ async def test_two_speakers_at_once_keep_their_own_answers(h, arch):
     one, two = await asyncio.gather(
         pipeline_say(h, "turn on the hallway light", arch, satellite_id="assist_satellite.a"),
         pipeline_say(h, "what's the bedroom temperature", arch, satellite_id="assist_satellite.b"))
-    assert one["speech"] == "Turned on the light" and two["speech"] == "Bedroom temperature is 19.5 °C"
+    assert one["speech"] in ("Turned on the light", "Okay.") and two["speech"] == "Bedroom temperature is 19.5 °C"
     assert not one["continue"] and not two["continue"]
 
 
@@ -159,7 +160,7 @@ async def test_a_fault_reading_the_alarm_doesnt_take_native_commands_down(h):
         raise RuntimeError("bug")
     h.skills.ringing_applies = broken
     out = await pipeline_say(h, "turn on the hallway light", ARCH_B)
-    assert out["speech"] == "Turned on the light" and h.calls
+    assert out["speech"] == "Okay." and h.calls
 
 
 async def test_nothing_is_handed_over_after_we_acted(h):
@@ -281,3 +282,33 @@ async def test_not_a_request_never_acts(h, arch, text):
     """Home Assistant's gazetteer would act on these; Better Assistant doesn't offer them to it."""
     await pipeline_say(h, text, arch)
     assert h.calls == []
+
+
+@pytest.mark.parametrize(("style", "text", "said"), [
+    ("short", "kitchen lights off please", "Okay."),
+    ("descriptive", "kitchen lights off please", "Turning off the kitchen lights."),
+    ("native", "kitchen lights off please", "Turned off the lights"),
+    ("descriptive", "turn on the hallway light", "Turning on the hallway light."),
+    ("short", "turn on the kitchen lights and the hallway light", "Okay."),
+    ("descriptive", "turn on the kitchen lights and the hallway light",
+     "Turning on the kitchen lights. Turning on the hallway light."),
+])
+async def test_acknowledgement_styles(h, style, text, said):
+    h.entry.options["acknowledgement"] = style
+    out = await pipeline_say(h, text, ARCH_B)
+    assert out["speech"] == said
+
+
+@pytest.mark.parametrize("text", ["turn off the lamp", "what's the bedroom temperature", "what lights are on",
+                                  "turn off the network rack", "set a timer for five minutes"])
+async def test_never_shortened(h, text):
+    """Errors, answers and timers keep their words even in the short style."""
+    out = await pipeline_say(h, text, ARCH_B, device_id=DEV)
+    assert out["speech"] != "Okay.", text
+
+
+async def test_unlocking_is_always_described(h):
+    from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+    async_expose_entity(h.hass, "conversation", "lock.front_door", True)
+    out = await pipeline_say(h, "unlock the front door", ARCH_B)
+    assert out["speech"] == "Unlocking the front door."

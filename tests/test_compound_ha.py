@@ -20,7 +20,7 @@ async def h(tmp_path):
 async def test_shared_verb_runs_each_part_in_order(h):
     speech, _ = await converse(h, "turn on the kitchen lights and the hallway light")
     assert [c[2] for c in h.calls] == [["light.kitchen_ceiling"], ["light.kitchen_under_cabinet"], ["light.hallway"]]
-    assert speech.count("Turned on") == 2
+    assert speech == "Okay."                                     # short acknowledgement is the default
 
 
 async def test_two_verbs(h):

@@ -253,9 +253,11 @@ shown again, never logged and never spoken. Case, spaces and punctuation don't m
   "is the garage door open" need nothing. While this is on, those doors are hidden from Home
   Assistant's own voice commands (which would otherwise open them without asking); their earlier
   Assist setting is put back exactly when you turn it off.
-- **Guest mode**: ending it by voice ("turn off guest mode", "the guests left") needs the passphrase
-  too. The Guest mode switch is hidden from Assist while this is on, so "turn off Better Assistant
-  guest mode" can't skip the question; switching it in the Home Assistant app always works.
+- **Guest mode** is protected by default, passphrase or not. With a passphrase, ending it by voice
+  ("turn off guest mode", "the guests left") needs the passphrase. Without one, only an administrator can
+  end it: the Guest mode card in the Better Assistant app, or the switch on a dashboard (non-administrators
+  are refused). The switch is hidden from Assist while protected. An administrator can turn the protection
+  off in the app, which warns what that means. Setup suggests a passphrase but never requires one.
 - Three wrong tries pause voice unlocking for 30 seconds, then 1 minute, then 2 minutes, adding a
   minute for each further miss. A right answer, or 6 hours without a miss, starts the count again.
   Pick a person under Security to get a phone notification on every right and wrong try.
@@ -264,8 +266,8 @@ shown again, never logged and never spoken. Case, spaces and punctuation don't m
 
 > **Without a passphrase**, a door opens by voice only if you've exposed it to Assist yourself
 > (Home Assistant hides locks by default), and never while guest mode is on. Anyone who can talk to a
-> speaker can then open it, and anyone can end guest mode. Set a passphrase if your speakers can be
-> heard from outside or by guests.
+> speaker can then open it. Guest mode stays protected: only an administrator can end it. Set a passphrase
+> if your speakers can be heard from outside or by guests.
 
 While guest mode is on, the Notes, Reminders and Messages lists are hidden from Assist too, and
 reading messages, casting cameras and "what did you hear" are turned down.
@@ -327,7 +329,7 @@ or turning voice training off, switches it back to the engine it had before.
 
 - **From the app:** open **Better Assistant** in the sidebar, then **Voice**. Press **Start**, then read each phrase on the screen out loud to your speaker; done ones
   are crossed out as you go. The speaker plays its listening chime and stays quiet otherwise.
-- **By voice:** say "train my voice", "learn my voice" or "train Jordan's voice" to a speaker.
+- **By voice:** say "train my voice", "learn my voice" or "train Alex's voice" to a speaker.
 
 With **Show the phrases on my phone** on (the default), the 8 phrases appear one by one in a
 notification from the Home Assistant app, with **Skip** and **Stop** buttons, and the speaker stays
@@ -354,7 +356,7 @@ once from this project's GitHub repository and checked against a checksum. Nothi
 - **Not sure means not sure:** a request that doesn't clearly match one person is treated as before
   (the signed-in user, or asking who you are). It's never used to unlock doors or turn off guest mode.
 - **"Who am I?"** (or "do you recognise my voice") answers with who voice match heard: "You sound like
-  Jordan.", "I'm not sure…" or "I don't recognise your voice."
+  Alex.", "I'm not sure…" or "I don't recognise your voice."
 - **Recordings tab:** what your speakers heard and who voice match thought it was, with **Play**,
   **That was…** (a person, or "Someone else / the TV") and **Delete**, one at a time or ticked together
   ("Select all shown" works with the filters: by person, not sure who, not labelled yet, training, someone

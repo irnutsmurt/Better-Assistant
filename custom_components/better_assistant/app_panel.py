@@ -27,7 +27,7 @@ from .const import (
     CONF_API_KEY, DEFAULTS, DOMAIN, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, OPT_ALARM_MUSIC, OPT_ALARM_SPEAKER,
     OPT_COMPOUND, OPT_FEATURES, OPT_MAX_PARTS, OPT_MONTHLY_CAP, OPT_QUESTION_GUARD, OPT_SNOOZE,
     OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_SPEAK_SOURCE, OPT_VM_ENABLED, OPT_VT_ENABLED, OPT_VT_PHONE,
-    OPT_WEB_SEARCH, OPT_DIAGNOSTICS, OPT_DIAG_TEXT, OPT_ASSISTANT_FIRST,
+    OPT_WEB_SEARCH, OPT_DIAGNOSTICS, OPT_DIAG_TEXT, OPT_ASSISTANT_FIRST, OPT_SECURITY, OPT_ACK,
 )
 
 PANEL_PATH = "better-assistant"
@@ -251,6 +251,9 @@ def app_view(hass: HomeAssistant, user) -> dict[str, Any]:
             OPT_QUESTION_GUARD: bool(_opt(entry, OPT_QUESTION_GUARD)), OPT_COMPOUND: bool(_opt(entry, OPT_COMPOUND)),
             OPT_MAX_PARTS: int(_opt(entry, OPT_MAX_PARTS)), "has_key": has_key,
             OPT_ASSISTANT_FIRST: bool(_opt(entry, OPT_ASSISTANT_FIRST)),
+            OPT_ACK: _opt(entry, OPT_ACK),
+            "guest": {"on": skills.guest_on(), "protected": skills.guest_protected(),
+                      "has_passphrase": bool(skills.security().get("passphrase"))},
         },
         "voice": {"training_on": bool(entry.options.get(OPT_VT_ENABLED)),
                   "match_on": bool(entry.options.get(OPT_VM_ENABLED))},
@@ -399,6 +402,9 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional(OPT_DIAGNOSTICS): bool,
     vol.Optional(OPT_DIAG_TEXT): bool,
     vol.Optional(OPT_ASSISTANT_FIRST): bool,
+    vol.Optional(OPT_ACK): vol.In(["short", "descriptive", "native"]),
+    vol.Optional("guest_mode"): bool,                         # the mode itself (administrators: always allowed)
+    vol.Optional("guest_protection"): bool,                   # ending guest mode needs passphrase or administrator
 })
 
 
@@ -433,6 +439,10 @@ def ws_app_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         values[OPT_ALARM_MUSIC] = values[OPT_ALARM_MUSIC].strip()
     if values.get(OPT_VT_ENABLED):
         options.setdefault(OPT_VT_PHONE, True)
+    if "guest_mode" in values:                                # an administrator, here: the protected way
+        hass.async_create_task(entry.runtime_data.skills.set_guest(values.pop("guest_mode")))
+    if "guest_protection" in values:
+        options[OPT_SECURITY] = {**(options.get(OPT_SECURITY) or {}), "require_guest": values.pop("guest_protection")}
     options.update(values)
     hass.config_entries.async_update_entry(entry, options=options)
     async_app_changed(hass)                                   # live options: no reload to send it

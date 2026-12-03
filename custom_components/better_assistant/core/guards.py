@@ -78,24 +78,39 @@ _FILLER = re.compile(r"^((please|hey|so|um|uh|er|okay|ok|and|now|just|go ahead a
 _POLITE = re.compile(r"^(can|could|would|will) you\s+(please\s+)?", re.I)
 _IMPERATIVE = re.compile(
     r"^(turn|switch|set|dim|brighten|open|close|shut|lock|unlock|start|stop|pause|resume|play|skip|power|toggle|"
-    r"activate|deactivate|raise|lower|increase|decrease|change|make|put|run|cancel|mute|unmute|add|lights?)\b", re.I)
-_SHORT_FORM = re.compile(r"^[a-z' ]{1,40}?\b(on|off|up|down)\b(\s+(in|on|at) (the |my )?[a-z' ]{1,30})?"
+    r"activate|deactivate|raise|lower|increase|decrease|change|make|put|run|cancel|mute|unmute|add|give|show|"
+    r"remove|take|send|pass|move|lift|bring|cast|flatten|flat|up|down|more|less|enough|quit|reduce|boost|crank|"
+    r"kill|cut|light|lights|louder|quieter|softer|brighter|dimmer|warmer|cooler|hotter|colder|bump|launch|hide|"
+    r"lay|hdmi|enable|disable)\b", re.I)
+# Device first, as non-native speakers and terse requests put it: "tv go hdmi three", "the light of bedroom
+# more low", "bed make flat", "music more loud please".
+_DEVICE_FIRST = re.compile(
+    r"^(the |my )?(music|song|tv|television|bed|light|lights|lamp|lamps|thermostat|heating|heat|temperature|"
+    r"volume|camera|fan|fans|blinds?|curtains?|speaker|sleep number|night mode|garage|([a-z]+ ){1,2}camera)\b", re.I)
+_SHORT_FORM = re.compile(r"^[a-z0-9' ]{1,40}?\b(on|off|up|down)\b(\s+(in|on|at) (the |my )?[a-z' ]{1,30})?"
                          r"(\s+(please|now|thanks|thank you))*$", re.I)
 _NEGATION = re.compile(r"\b(don'?t|do not|doesn'?t|didn'?t|never|not|no longer)\b", re.I)
 _REPORTED = re.compile(
     r"\b(turned|switched|went|said|says|told|tells|asked|was|were|is|are|been|got|why|what|how|who|when|where|"
-    r"which|did|does|do|should|would|could|if|i|you|he|she|they|we|it|everything|nothing|suppose|imagine)\b|"
-    r"\w+ing\b", re.I)
+    r"which|did|does|do|should|would|could|if|i|you|he|she|they|we|it|everything|nothing|suppose|imagine|"
+    r"turning|switching|opening|closing|locking|unlocking|dimming|playing|running|stopping)\b", re.I)
+# "in 20 minutes turn on the porch light", "at 10 o'clock turn off the bedroom lights"
+_TIME_FIRST = re.compile(r"^(in (\d+|a|an|[a-z]+( [a-z]+)?) (minutes?|mins?|hours?|seconds?)|at \d{1,2}( \d{2})?"
+                         r"( o'clock| ?a ?m| ?p ?m)?|at [a-z]+( [a-z]+)?( o'clock)?|after \d+ (minutes?|mins?|hours?))"
+                         r"\s+(?=\w)", re.I)
 
 
 def command_shaped(text: str) -> bool:
     """A request to do something now: "switch off the kichen lights", "could you turn the fan on", "kitchen
     lights off please". Not a question, a negation, a report ("he said ..."), a statement ("the lights turned
     off") or a hypothetical ("imagine turning off the TV")."""
-    t = re.sub(r"[^a-z' ]", " ", text.lower())
+    t = re.sub(r"[^a-z0-9' ]", " ", text.lower())
     t = _POLITE.sub("", _FILLER.sub("", " ".join(t.split())))
+    t = _FILLER.sub("", _TIME_FIRST.sub("", t))
     if not t or _NEGATION.search(t):
         return False
     if _IMPERATIVE.match(t):
+        return True
+    if _DEVICE_FIRST.match(t) and not _REPORTED.search(t):
         return True
     return bool(_SHORT_FORM.match(t)) and not _REPORTED.search(t)

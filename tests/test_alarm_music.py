@@ -36,7 +36,7 @@ def test_what_to_wake_up_to(text, expected):
     ("what music does my alarm play", "AlarmMusic", {"query": "yes"}),
 ])
 def test_music_alarm_sentences(text, intent, slots):
-    m = recognize(text, ["jordan"])
+    m = recognize(text, ["alex"])
     assert m and (m.intent, m.slots) == (intent, slots)
 
 
@@ -198,7 +198,7 @@ async def test_anything_said_while_ringing_stops_or_snoozes(hass):
     from homeassistant.components.conversation import ConversationInput
     from homeassistant.core import Context
     s = skills(hass)
-    s.recognize = lambda text: recognize(text, ["jordan"])
+    s.recognize = lambda text: recognize(text, ["alex"])
     s.satellite_for = lambda ui: SAT
     s._ring_targets["k"] = [SAT]
     s._ringing["k"] = object()
@@ -226,8 +226,8 @@ async def test_anything_said_while_ringing_stops_or_snoozes(hass):
 
 
 def test_stop_alarm_without_the():
-    assert recognize("Stop alarm", ["jordan"]).intent == "AlarmStop"
-    assert recognize("turn the alarm off", ["jordan"]).intent == "AlarmStop"
+    assert recognize("Stop alarm", ["alex"]).intent == "AlarmStop"
+    assert recognize("turn the alarm off", ["alex"]).intent == "AlarmStop"
 
 
 async def test_no_restart_right_after_the_speakers_own_stop(hass):

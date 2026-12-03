@@ -65,7 +65,7 @@ def _read_wav(path: Path) -> np.ndarray:
 
 
 def clip_id(path: Path, root: Path) -> str:
-    """'train/jordan/20261113T161242Z_1' -> 'train~jordan~20261113T161242Z_1' (safe in a URL)."""
+    """'train/alex/20261113T161242Z_1' -> 'train~alex~20261113T161242Z_1' (safe in a URL)."""
     rel = path.relative_to(root).with_suffix("")
     return "~".join(rel.parts)
 
@@ -227,7 +227,7 @@ class VoiceMatcher:
             meta = read_meta(wav)
             label = wav.parent.parent.name
             person = meta.get("person")
-            # training clips, and everyday clips someone confirmed ("That was Jordan")
+            # training clips, and everyday clips someone confirmed ("That was Alex")
             if not person or person == "unknown" or label == OTHER:
                 continue
             if label == TEST and meta.get("confirmed") != person:

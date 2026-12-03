@@ -27,3 +27,22 @@ def test_command_shaped():
                  "she told me to turn off the tv", "i wonder if the kitchen lights are off",
                  "the song is called turn off the lights", "everything is off", "the tv was on"):
         assert not command_shaped(text), text
+
+
+def test_command_shaped_rarely_rejects_real_requests():
+    """The request check only gates Home Assistant's near-miss matcher, lists and the tidied retry (our own
+    sentences aren't gated), but it mustn't turn away ordinary requests: at most 10% of the device-command
+    phrasings in the dataset, which includes non-native and speech-to-text styles."""
+    import json
+    from pathlib import Path
+
+    from core.guards import command_shaped
+    device = {"RoomOff", "RoomOn", "LightDim", "LightBrighten", "LightWarmer", "LightCooler", "TvApp", "TvSource",
+              "BedRaise", "BedFlatten", "BedPreset", "BedNumber", "MusicLouder", "MusicQuieter", "MusicStop",
+              "MusicPlay", "ClimateWarmer", "ClimateCooler", "ClimateMode", "DoorClose", "NightOn", "NightOff",
+              "CameraShow", "CameraClose", "DelayedCommand", "TimedCommand", "MusicMove"}
+    rows = [json.loads(line) for name in ("phrasings.jsonl", "phrasings_broken.jsonl")
+            for line in (Path(__file__).parent / "data" / name).open()]
+    texts = [r["text"] for r in rows if r["intent"] in device]
+    rejected = [t for t in texts if not command_shaped(t)]
+    assert len(rejected) <= 0.10 * len(texts), rejected

@@ -30,6 +30,7 @@ OPT_VT_STT = "voice_stt_engine"            # engine the pass-through wraps (None
 OPT_VM_ENABLED = "voice_match"            # recognise trained voices (downloads the model once)
 OPT_VT_ORIGINALS = "voice_stt_originals"   # pipeline id -> its speech-to-text before we switched it
 OPT_DIAGNOSTICS = "diagnostics"            # keep a table of recent voice requests (in memory only)
+OPT_ACK = "acknowledgement"             # how a successful device command is acknowledged: short/descriptive/native
 OPT_ASSISTANT_FIRST = "assistant_first"   # experimental (M2): every sentence comes here first
 OPT_DIAG_TEXT = "diagnostics_text"         # ...with the words heard and said (never a passphrase)
 
@@ -47,6 +48,7 @@ DEFAULTS = {
     OPT_DIAGNOSTICS: False,
     OPT_DIAG_TEXT: False,
     OPT_ASSISTANT_FIRST: False,
+    OPT_ACK: "short",
 }
 
 STORAGE_VERSION = 1

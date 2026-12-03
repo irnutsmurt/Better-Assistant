@@ -39,7 +39,7 @@ def test_people_are_understood():
     for row in ROWS:
         if row["intent"] in SKIP or row["intent"] == "NONE":
             continue
-        m = recognize(row["text"], ["sam", "alex", "jordan"], lists=LISTS)
+        m = recognize(row["text"], ["sam", "alex", "alex"], lists=LISTS)
         total[row["style"]] += 1
         ok[row["style"]] += bool(m and m.intent == row["intent"])
     rates = {s: ok[s] / total[s] for s in total}
@@ -50,7 +50,7 @@ def test_everyday_questions_are_left_alone():
     """General questions and near misses ("how do I set an alarm on my iphone") never become commands."""
     allowed = {"remind me what the capital of france is"}       # a reminder is a fair reading of that one
     hits = [(r["text"], m.intent) for r in ROWS if r["intent"] == "NONE" and r["text"] not in allowed
-            and (m := recognize(r["text"], ["sam", "alex", "jordan"], lists=LISTS))]
+            and (m := recognize(r["text"], ["sam", "alex", "alex"], lists=LISTS))]
     assert hits == []
 
 
@@ -60,7 +60,7 @@ BROKEN = [json.loads(line) for line in (Path(__file__).parent / "data" / "phrasi
 
 def _understood(text):
     from core.intents import recognize_loosely
-    m = recognize(text, ["sam", "alex", "jordan"], lists=LISTS) or recognize_loosely(text, ["sam", "alex", "jordan"], lists=LISTS)
+    m = recognize(text, ["sam", "alex", "alex"], lists=LISTS) or recognize_loosely(text, ["sam", "alex", "alex"], lists=LISTS)
     return m.intent if m else None
 
 

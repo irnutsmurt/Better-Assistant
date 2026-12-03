@@ -20,7 +20,9 @@ from homeassistant.util import dt as dt_util
 
 from . import BetterAssistantConfigEntry, native
 from .const import (
+    DOMAIN,
     CONF_API_KEY,
+    OPT_ACK,
     OPT_ASSISTANT_FIRST,
     DEFAULTS,
     OPT_COMPOUND,
@@ -36,9 +38,12 @@ from .core.extras import fun_answer, is_what_did_you_hear, time_in_place
 from .core.guards import command_shaped, is_question, looks_like_command, plan_compound
 from .core.normalize import tidy
 from .core.router import local_answer
+from .core import acks
 from .core.safety import is_sensitive, lets_in
+from .skills import ACTS, HANDLED
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
+from .security import GUEST_ADMIN_ONLY
 from .voice_diag import note
 from .core.timeparse import city_zone, world_clock
 from .sensor import device_info
@@ -59,6 +64,11 @@ COMPOUND_SKILLS = frozenset({
 # Home Assistant's own intents that guest mode refuses, like ours for notes and lists.
 NATIVE_GUEST_BLOCKED = frozenset({"HassListAddItem", "HassListCompleteItem", "HassListRemoveItem",
                                   "HassShoppingListAddItem", "HassShoppingListCompleteItem"})
+# Our own plain device commands: acknowledged in the chosen style once every device call went through.
+# Not climate (the reply says the new temperature), night mode (says what changed) or doors (security).
+OWN_DEVICE_INTENTS = frozenset({"RoomOff", "RoomOn", "LightDim", "LightBrighten", "LightWarmer", "LightCooler",
+                                "TvApp", "TvSource", "BedRaise", "BedFlatten", "BedPreset", "BedNumber",
+                                "MusicLouder", "MusicQuieter", "MusicStop", "CameraClose"})
 # Asking about a sensitive device is fine; only acting on one is refused for near-miss names.
 NATIVE_QUERIES = frozenset({"HassGetState", "HassClimateGetTemperature", "HassGetWeather", "HassTimerStatus",
                             "HassGetCurrentDate", "HassGetCurrentTime"})
@@ -135,6 +145,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                     state = self.hass.states.get(eid)
                     if lets_in(eid, state.attributes.get("device_class") if state else None, found.intent or "",
                                protected):
+                        if eid == self._guest_switch():
+                            return "I didn't do any of that. Guest mode can't be changed as part of a list."
                         label = state.name if state else eid
                         return (f"I didn't do any of that. I only open or unlock the {label} when it's asked for "
                                 f"on its own.")
@@ -148,10 +160,12 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                 return None                                  # not a list of commands ("who are hall and oates")
             return f"I didn't do any of that, because I didn't understand: {part}."
         spoken: list[str] = []
+        acked: list[str | None] = []                         # each part in the chosen style; None: keep "Okay."
         for part, step in steps:
             part_input = native.with_text(user_input, part)
+            response = None
             if isinstance(step, native.Found):
-                speech = await native.async_run(self.hass, step, part_input, chat_log)
+                speech, response = await native.async_run_response(self.hass, step, part_input, chat_log)
             else:
                 speech = await skills.async_handle(step, part, part_input)
             if speech is None:                               # checked, but Home Assistant didn't do it
@@ -159,6 +173,12 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                 return (done + ". " if done else "") + f"But I couldn't {part}, so I stopped there."
             if speech:
                 spoken.append(speech.rstrip("."))
+                acked.append(self._ack_native(response, speech) if response is not None else speech)
+        style = self._opt(OPT_ACK)
+        if style == acks.SHORT and all(a == "Okay." for a in acked):
+            return "Okay."
+        if style != acks.NATIVE and acked:
+            return " ".join((a if a != "Okay." else s.rstrip(".") + ".") for a, s in zip(acked, spoken))
         return ". ".join(spoken) + "." if spoken else "Done."
 
     # ----------------------------------------------------------- answers
@@ -184,6 +204,31 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return res["answer"]
         return FAILURES.get(res.get("reason"), "Sorry, I couldn't reach Brave Search right now.")
 
+    def _ack_native(self, response: intent.IntentResponse, speech: str) -> str:
+        """Home Assistant's reply to a plain, fully successful device command, in the chosen style. Anything
+        else (an error, an answer, a partial success, a timer) keeps its own words."""
+        if (response.response_type != intent.IntentResponseType.ACTION_DONE or not response.intent
+                or response.intent.intent_type not in acks.ACTION_INTENTS or response.failed_results
+                or not response.matched_states):
+            return speech
+        targets = response.success_results or []
+        area = next((t.name for t in targets if t.type == intent.IntentResponseTargetType.AREA), None)
+        floor = next((t.name for t in targets if t.type == intent.IntentResponseTargetType.FLOOR), None)
+        done = acks.Done(response.intent.intent_type,
+                         [(st.entity_id, st.name) for st in response.matched_states], area, floor)
+        protected = self._protected()
+        sensitive = any(is_sensitive(st.entity_id, st.attributes.get("device_class"), protected)
+                        for st in response.matched_states)
+        return acks.acknowledge(self._opt(OPT_ACK), done, speech, sensitive=sensitive)
+
+    def _ack_own(self, speech: str, is_error: bool, follow_up: bool) -> str:
+        """Our own plain device command, every device call through: "Okay." when short is chosen."""
+        acts = ACTS.get()
+        if (self._opt(OPT_ACK) == acks.SHORT and not is_error and not follow_up and HANDLED.get() in OWN_DEVICE_INTENTS
+                and acts and all(acts)):
+            return "Okay."
+        return speech
+
     def _guest_on(self) -> bool:
         """Guest mode; True if it can't be read, so what it guards stays refused."""
         try:
@@ -193,15 +238,36 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             _LOGGER.warning("Couldn't read guest mode; treating it as on", exc_info=True)
             return True
 
-    def _veto(self, intent_name: str) -> bool:
-        """Home Assistant intents this agent refuses to hand over: the guest-mode ones, while it's on."""
-        return intent_name in NATIVE_GUEST_BLOCKED and self._guest_on()
+    def _veto(self, intent_name: str, entities: list[str] | None = None) -> bool:
+        """Home Assistant intents this agent refuses to hand over: the guest-mode ones while it's on, and
+        anything on the guest mode switch while ending guest mode is protected."""
+        if intent_name in NATIVE_GUEST_BLOCKED and self._guest_on():
+            return True
+        switch = self._guest_switch()
+        return bool(switch and entities and switch in entities)
+
+    def _guest_switch(self) -> str | None:
+        """The guest mode switch while it is protected; if that can't be read, the switch anyway."""
+        try:
+            skills = self._entry.runtime_data.skills
+            switch = skills.guest_switch()
+            return switch if skills.guest_protected() else None
+        except Exception:  # noqa: BLE001
+            return f"switch.{DOMAIN}_guest_mode"
+
+    def _vetoed_reply(self, intent_name: str) -> str:
+        return GUEST_REPLY if intent_name in NATIVE_GUEST_BLOCKED else GUEST_ADMIN_ONLY
 
     def _protected(self) -> list[str]:
+        """Protected doors, and the guest mode switch while protected: never by near-miss or in a list."""
+        out: list[str] = []
         try:
-            return self._entry.runtime_data.skills.protected_doors()
+            out = list(self._entry.runtime_data.skills.protected_doors())
         except Exception:  # noqa: BLE001
-            return []
+            pass
+        if switch := self._guest_switch():
+            out.append(switch)
+        return out
 
     async def _native_loose(self, user_input: conversation.ConversationInput,
                             chat_log: conversation.ChatLog) -> tuple[tuple | None, native.Understood | None]:
@@ -243,7 +309,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         if delegated is None:                                # native first: the pipeline tried already
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
             if delegated.vetoed:
-                return GUEST_REPLY, False
+                return self._vetoed_reply(delegated.vetoed), False
             if delegated.response is not None:               # "prefer handling commands locally" is off
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
@@ -295,7 +361,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
             if delegated.vetoed:
                 note(path="native", intent=delegated.vetoed)
-                return GUEST_REPLY, False
+                return self._vetoed_reply(delegated.vetoed), False
             if delegated.response is not None:
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
@@ -350,6 +416,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         skills = self._entry.runtime_data.skills
         diag = getattr(self._entry.runtime_data, "diag", None)
         token = diag.begin(user_input) if diag else None
+        ACTS.set([])
+        HANDLED.set(None)
         if skills:
             skills.followup = False
         trainer = self._entry.runtime_data.trainer
@@ -366,19 +434,23 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             if not text:
                 note(path="empty")
             speech, is_error = await self._respond(text, user_input, chat_log) if text else (DIDNT_CATCH, True)
+        follow_up = bool(skills and skills.followup)
         if isinstance(speech, intent.IntentResponse):       # Home Assistant's own, kept whole
             response = speech
             speech = response.speech.get("plain", {}).get("speech", "")
             is_error = response.response_type == intent.IntentResponseType.ERROR
+            if not is_error and (acked := self._ack_native(response, speech)) != speech:
+                speech = acked
+                response.async_set_speech(speech)
         elif is_error:
             response.async_set_error(intent.IntentResponseErrorCode.NO_INTENT_MATCH, speech)
         else:
+            speech = self._ack_own(speech, is_error, follow_up)
             response.async_set_speech(speech)
         last = chat_log.content[-1] if chat_log.content else None
         if not (last and last.role == "assistant" and last.content == speech):   # Home Assistant's agent may have
             chat_log.async_add_assistant_content_without_tools(                  # logged this answer already
                 conversation.AssistantContent(agent_id=self.entity_id, content=speech))
-        follow_up = bool(skills and skills.followup)
         if diag:
             diag.finish(token, heard=text, said=speech, is_error=is_error, follow_up=follow_up,
                         conversation_id=chat_log.conversation_id)

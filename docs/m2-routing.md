@@ -25,15 +25,15 @@ when an agent asked a question and set `continue_conversation`, the next turn go
 (`_intent_agent_only`, 535–549) and triggers are skipped.
 
 Which ones: every automation with a `conversation` trigger, and every custom sentence that an
-automation or `intent_script` responds to. Households that used Assist before Better Assistant often have many such automations.
+automation or `intent_script` responds to. Households that used Assist before Better Assistant often
+have many: wildcard ones like "play {query}" or "dim {what}" catch whole families of requests.
 
 What that means:
 
 - Any sentence that matches one of them never reaches Better Assistant. It can't add context, apply guest
   mode or (later) voice matching to it, and it shows in diagnostics only as "Home Assistant answered".
-- Several of them overlap Better Assistant's own skills (reminders, music, notes, room on/off, guest mode,
-  messages), so the older automation answers instead. Turning those off is the owner's decision. The
-  audit is offered, not done.
+- Where they overlap Better Assistant's own skills, the older automation answers instead. Turning those
+  off is the owner's decision.
 - A passphrase checked by a sentence-trigger automation is heard there before Better Assistant, in
   either arrangement.
 - **For M3 (contextual conversations):** a follow-up Better Assistant asks for is safe from triggers, so
@@ -123,3 +123,67 @@ Proposal for after routing validation: a drop-down **Reply to commands**:
 
 It applies to successful device commands only. Shorter replies also finish speaking sooner. It isn't
 built yet, so the A/B speed comparison isn't skewed by reply length.
+
+## Which protections need Better Assistant first (B)
+
+In A, Home Assistant's own matcher answers before this agent ever sees the sentence, so anything it handles
+is outside our control. Exposure, enforced by Home Assistant, is the only guard that works in both.
+
+| Protection | A (native first) | B (assistant first) |
+|---|---|---|
+| Doors and locks hidden from Assist while a passphrase is set | yes (exposure) | yes |
+| Guest mode switch hidden from Assist while ending guest mode is protected | yes (exposure) | yes |
+| Non-administrators can't turn the guest mode switch off while protected | yes (switch) | yes |
+| Near-miss names never act on locks, doors, gates, alarms, valves, sirens, guest mode | yes, for what reaches us | yes |
+| Request-shaped check before Home Assistant's near-miss matcher, lists and the tidied retry | yes, for what reaches us | yes |
+| Lists never open or unlock anything sensitive | yes | yes |
+| Guest mode refuses Home Assistant's own to-do list commands | **no** | yes |
+| Home Assistant's own commands on the guest mode switch are vetoed (if exposed by hand) | **no** | yes |
+| A ringing alarm stops on anything said to that speaker | **no** | yes |
+| A one-shot passphrase is never handed to Home Assistant's command matcher | **no** | yes |
+| Acknowledgement style for Home Assistant's own commands | **no** (its words) | yes |
+
+Sentence-trigger automations run before any agent in both. Pipeline debug history keeps the transcript in
+both.
+
+## Guest mode, secure by default
+
+- Ending guest mode is protected unless an administrator turns that off. The app shows a warning while it's
+  off.
+- With a voice passphrase, guest mode ends by voice with the passphrase. Without one, only an administrator
+  can end it: the app's Guest mode card, or the switch on a dashboard, which refuses non-administrators.
+- Automations, which run with no user, may still use the switch.
+- While protected, the switch is hidden from Assist. Home Assistant's own commands on it are vetoed (B), and
+  near-miss matching and lists treat it as sensitive.
+- Setup suggests a passphrase in a step that can be skipped. An administrator's earlier explicit choice
+  (`require_guest: false`) is kept on upgrade.
+
+Tests: `tests/test_guest_ha.py`. They cover both arrangements, near misses, lists, several speakers at once,
+the switch, and diagnostics exports.
+
+## Acknowledgements (built)
+
+The **Reply to commands** setting has three styles:
+
+- **Short** (default): "Okay."
+- **Descriptive**: "Turning off the kitchen lights."
+- **Native**: Home Assistant's own words.
+
+What each style applies to:
+
+- Only plain device commands that fully succeeded: Home Assistant's on/off, set, media and volume intents
+  (`core/acks.py`), and our own room, light, TV, bed and music-volume commands once every device call went
+  through.
+- Errors, questions back, answers, timers, climate changes (the reply carries the new value) and security
+  replies are never shortened.
+- Opening or unlocking is always described.
+- In A, Home Assistant's own commands keep its words, because the reply never reaches us.
+
+## Request check, measured
+
+- `tests/test_safety_ha.py`: 41 sentences that must never act, in both arrangements, with a lock and a garage
+  door exposed. All are safe.
+- `tests/test_guards.py`: of the 437 device-command phrasings in the dataset, the check rejects 42 (9.6%).
+  The cap in the test is 10%. The rejected ones are statements of wanting ("I want listen Shakira", "the
+  house is cold, make it warm"). Our own sentences still handle those, because the check only gates Home
+  Assistant's near-miss matcher, lists and the tidied retry.

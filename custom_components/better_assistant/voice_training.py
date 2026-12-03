@@ -461,7 +461,7 @@ class VoiceTrainer:
             person = skills.speaker_person(user_input)
             if not person:
                 people = skills.people_list()
-                example = people[0][1].split()[0] if people else "Jordan"
+                example = people[0][1].split()[0] if people else "Alex"
                 return f"Tell me who you are first: say 'train {example}'s voice'.", False
         session = Session(person=person, name=skills.person_name(person), token=uuid4().hex)
         self._sessions[conversation_id] = session

@@ -53,8 +53,8 @@ _STOP = re.compile(r"^(?:please )?(?:stop|cancel|end|quit|exit)(?: (?:the )?(?:v
 
 
 def parse_start(text: str) -> tuple[bool, str | None] | None:
-    """None when it isn't a request to train; (True, None) for "train my voice"; (True, "jordan") for
-    "train Jordan's voice"."""
+    """None when it isn't a request to train; (True, None) for "train my voice"; (True, "alex") for
+    "train Alex's voice"."""
     t = _clean(text)
     if _SELF.match(t):
         return True, None
@@ -310,7 +310,7 @@ def max_bytes(sample_rate: int, channels: int = 1, bits: int = 16) -> int:
 
 
 def person_slug(person: str | None) -> str:
-    """"person.jordan_smith" -> "jordan_smith"; anything unknown -> "unknown"."""
+    """"person.alex_smith" -> "alex_smith"; anything unknown -> "unknown"."""
     if not person or person == "unknown":
         return "unknown"
     slug = re.sub(r"[^a-z0-9_]+", "_", person.split(".", 1)[-1].lower()).strip("_")
@@ -323,7 +323,7 @@ def clip_name(when: datetime, n: int) -> str:
 
 
 def count_text(counts: dict[tuple[str, str], int]) -> str:
-    """{(label, person slug): clips} -> "jordan: 8 training, 3 test; unknown: 1 test"."""
+    """{(label, person slug): clips} -> "alex: 8 training, 3 test; unknown: 1 test"."""
     if not counts:
         return "none yet"
     people = sorted({p for _l, p in counts})

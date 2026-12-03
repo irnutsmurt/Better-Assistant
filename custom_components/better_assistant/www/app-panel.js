@@ -748,6 +748,17 @@ class BetterAssistantApp extends HTMLElement {
           <input type="number" min="0" max="100000" data-set="monthly_cap" value="${s.monthly_cap}" ${dis ? "disabled" : ""}></div>
         <div class="setting"><div class="main"><div class="name">Say where the answer came from</div></div>
           ${this._switch('data-set="speak_source"', s.speak_source, dis)}</div></div>
+      ${s.guest ? `<div class="card"><h3>Guest mode</h3>
+        <p class="lead">For visitors: calendars, notes, reminders, messages and sleep data stay private, and doors can't be opened by voice.</p>
+        <div class="setting"><div class="main"><div class="name">Guest mode</div></div>
+          ${this._switch('data-set="guest_mode"', s.guest.on, dis)}</div>
+        <div class="setting"><div class="main"><div class="name">Protect turning guest mode off</div>
+          <div class="sub">${s.guest.protected
+            ? (s.guest.has_passphrase ? "By voice it needs the passphrase. Administrators can always turn it off here."
+              : "Only administrators can turn it off, here. Set a voice passphrase under More settings › Security to turn it off by voice.")
+            : ""}</div></div>
+          ${this._switch('data-set="guest_protection"', s.guest.protected, dis)}</div>
+        ${s.guest.protected ? "" : `<div class="note"><b>Protection is off.</b> Anyone who can talk to a speaker, including a guest, can say "turn off guest mode" and then hear your calendars, notes, reminders and messages. Turn protection back on unless everyone in the house is trusted.</div>`}</div>` : ""}
       <div class="card"><h3>Understanding</h3>
         <div class="setting"><div class="main"><div class="name">Only search for questions</div>
           <div class="sub">Something misheard gets "Sorry, I didn't catch that." instead of a web search.</div></div>
@@ -757,6 +768,10 @@ class BetterAssistantApp extends HTMLElement {
           ${this._switch('data-set="compound_commands"', s.compound_commands, dis)}</div>
         ${s.compound_commands ? `<div class="setting"><div class="main"><div class="name">Most things in one request</div></div>
           <select data-set="max_compound_parts" ${dis ? "disabled" : ""}>${parts}</select></div>` : ""}
+        <div class="setting"><div class="main"><div class="name">Reply to commands</div>
+          <div class="sub">How a simple command that worked is answered. Errors, questions back and answers are always said in full; opening or unlocking is always described.${s.assistant_first ? "" : " Commands Home Assistant answers itself keep its words unless Better Assistant hears everything first."}</div></div>
+          <select data-set="acknowledgement" ${dis ? "disabled" : ""}>${[["short", "Short: “Okay.”"], ["descriptive", "Descriptive: “Turning off the kitchen lights.”"], ["native", "Home Assistant's words"]]
+            .map(([v, l]) => `<option value="${v}" ${s.acknowledgement === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="setting"><div class="main"><div class="name">Better Assistant hears everything first (trial)</div>
           <div class="sub">Every request comes to Better Assistant, which hands Home Assistant's own commands to it. A ringing alarm and guest mode then cover everything you say. Commands for the speaker's own room get a short spoken reply instead of a chime. Turning this on switches off "Prefer handling commands locally" on Better Assistant's voice assistants; turning it off puts that back.</div></div>
           ${this._switch('data-set="assistant_first"', s.assistant_first, dis)}</div></div>

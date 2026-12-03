@@ -108,17 +108,17 @@ async def test_mirrors_the_engine_and_records_nothing_when_off(hass, engine):
 
 async def test_training_slot_writes_wav_and_sidecar(hass, engine):
     engine(OK)
-    hass.states.async_set("person.jordan", "home", {"friendly_name": "Jordan"})
-    hub(hass).arm(CaptureSlot(person="person.jordan", label="train", phrase=PHRASES[1], token="tok",
+    hass.states.async_set("person.alex", "home", {"friendly_name": "Alex"})
+    hub(hass).arm(CaptureSlot(person="person.alex", label="train", phrase=PHRASES[1], token="tok",
                               satellite="assist_satellite.kitchen", device_id="dev1"), time.time())
     _ent, result = await run_stt(hass, make_entry(hass, voice_training=True), AUDIO)
     assert result is OK
     [path] = wavs(hass)
-    assert path.parent.name == "jordan" and path.parent.parent.name == "train" and path.stem.endswith("_1")
+    assert path.parent.name == "alex" and path.parent.parent.name == "train" and path.stem.endswith("_1")
     with wave.open(str(path)) as w:
         assert (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) == (1, 2, 16000, 1600)
     meta = json.loads(path.with_suffix(".json").read_text())
-    assert meta["person"] == "person.jordan" and meta["label"] == "train"
+    assert meta["person"] == "person.alex" and meta["label"] == "train"
     assert meta["transcript"] == OK.text and meta["prompt"] == PHRASES[1]
     assert meta["satellite"] == "assist_satellite.kitchen" and meta["device_id"] == "dev1"
     assert meta["duration_s"] == 0.1 and "pipeline" in meta
@@ -139,7 +139,7 @@ async def test_everyday_requests_are_test_clips(hass, engine):
 async def test_engine_error_is_returned_unchanged_and_nothing_saved(hass, engine):
     bad = stt.SpeechResult(None, stt.SpeechResultState.ERROR)
     engine(bad)
-    hub(hass).arm(CaptureSlot(person="person.jordan", label="train", token="t"), time.time())
+    hub(hass).arm(CaptureSlot(person="person.alex", label="train", token="t"), time.time())
     _ent, result = await run_stt(hass, make_entry(hass, voice_training=True, voice_match=True), AUDIO)
     assert result is bad and wavs(hass) == []
 
@@ -154,7 +154,7 @@ async def test_capture_failure_never_breaks_stt(hass, engine, monkeypatch):
     engine(OK)
     from custom_components.better_assistant import stt as passthrough
     monkeypatch.setattr(passthrough, "write_clip", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
-    hub(hass).arm(CaptureSlot(person="person.jordan", label="train", token="t2"), time.time())
+    hub(hass).arm(CaptureSlot(person="person.alex", label="train", token="t2"), time.time())
     _ent, result = await run_stt(hass, make_entry(hass, voice_training=True), AUDIO)
     assert result is OK and wavs(hass) == [] and hub(hass).saved_for("t2") == 0
 
@@ -163,7 +163,7 @@ async def test_capture_failure_never_breaks_stt(hass, engine, monkeypatch):
 
 @pytest.fixture
 async def house(hass):
-    hass.states.async_set("person.jordan", "home", {"friendly_name": "Jordan Smith", "user_id": "u1"})
+    hass.states.async_set("person.alex", "home", {"friendly_name": "Alex Smith", "user_id": "u1"})
     hass.states.async_set("person.sam", "home", {"friendly_name": "Sam"})
     entry = types.SimpleNamespace(entry_id="x", options={"voice_training": True, "voice_training_phone": False}, data={})
     entry.async_create_background_task = lambda h, coro, name: h.async_create_background_task(coro, name)
@@ -188,23 +188,23 @@ async def turn(h, text, voice=True, user=None):
 
 
 async def test_training_runs_eight_phrases(house):
-    speech, keep = await turn(house, "train Jordan's voice")
-    assert keep and speech.startswith("Okay, let's train Jordan's voice") and PHRASES[0] in speech
+    speech, keep = await turn(house, "train Alex's voice")
+    assert keep and speech.startswith("Okay, let's train Alex's voice") and PHRASES[0] in speech
     capture = hub(house.hass)
     for i, phrase in enumerate(PHRASES):
         slot = capture.take(time.time())                   # what the speech-to-text side would do
-        assert slot.person == "person.jordan" and slot.phrase == phrase and slot.label == "train"
+        assert slot.person == "person.alex" and slot.phrase == phrase and slot.label == "train"
         capture.note_saved(slot.token)
         speech, keep = await turn(house, phrase)
         if i < len(PHRASES) - 1:
             assert keep and speech == f"{PHRASES[i + 1]}."
-    assert not keep and speech == "Done. I saved 8 samples of Jordan's voice."
+    assert not keep and speech == "Done. I saved 8 samples of Alex's voice."
     assert house.trainer.active("c1") is None and capture.slot is None
     assert await turn(house, "turn on the lamp") is None    # back to normal commands
 
 
 async def test_command_words_during_training_are_not_run(house):
-    await turn(house, "train my voice", user="u1")          # signed-in user -> Jordan
+    await turn(house, "train my voice", user="u1")          # signed-in user -> Alex
     speech, keep = await turn(house, "Turn on the living room lamps")
     assert keep and speech.startswith("That didn't sound like the phrase. Try again:")
 
@@ -220,12 +220,12 @@ async def test_reask_and_cancel(house):
 
 async def test_refusals(house):
     speech, keep = await turn(house, "train my voice")      # two people, no signed-in user
-    assert not keep and speech == "Tell me who you are first: say 'train Jordan's voice'."
-    assert (await turn(house, "train Jordan's voice", voice=False))[0] == "Voice training only works from a voice speaker."
+    assert not keep and speech == "Tell me who you are first: say 'train Alex's voice'."
+    assert (await turn(house, "train Alex's voice", voice=False))[0] == "Voice training only works from a voice speaker."
     assert "no one named Zed" in (await turn(house, "train Zed's voice"))[0]
     assert (await turn(house, "stop voice training"))[0] == "Voice training isn't running."
     house.entry.options = {}
-    assert (await turn(house, "train Jordan's voice"))[0].startswith("Voice training is turned off")
+    assert (await turn(house, "train Alex's voice"))[0].startswith("Voice training is turned off")
 
 
 # --- the settings page ---
@@ -238,7 +238,7 @@ async def test_options_flow(hass, monkeypatch):
         return {"p1": "stt.cloud"}
     monkeypatch.setattr(voice_training, "async_switch_pipelines", switch)
     monkeypatch.setattr(voice_training, "pipelines", lambda _h: [("p1", "Better Assistant", "stt.cloud")])
-    folder = voice_root(hass) / "train" / "jordan"
+    folder = voice_root(hass) / "train" / "alex"
     folder.mkdir(parents=True)
     (folder / "a.wav").write_bytes(b"")
     entry = types.SimpleNamespace(entry_id="e1", options={"web_search": False}, data={})
@@ -247,7 +247,7 @@ async def test_options_flow(hass, monkeypatch):
     monkeypatch.setattr(BetterAssistantOptionsFlow, "config_entry", property(lambda _s: entry))
     assert "voice_training" in (await flow.async_step_init())["menu_options"]
     form = await flow.async_step_voice_training()
-    assert form["description_placeholders"]["counts"] == "jordan: 1 training"
+    assert form["description_placeholders"]["counts"] == "alex: 1 training"
     keys = [str(k) for k in form["data_schema"].schema]
     assert keys == ["voice_training", "voice_match", "voice_training_phone", "voice_training_satellite",
                     "voice_stt_engine", "pipelines",
@@ -270,8 +270,8 @@ async def test_phone_mode_speaker_stays_silent(house, monkeypatch):
     async def fake_notify(call):
         sent.append(call.data)
     house.hass.services.async_register("notify", "mobile_app_jordans_phone", fake_notify)
-    monkeypatch.setattr(house.skills, "phone_for", lambda p: "notify.mobile_app_jordans_phone" if p == "person.jordan" else None)
-    speech, keep = await turn(house, "train Jordan's voice")
+    monkeypatch.setattr(house.skills, "phone_for", lambda p: "notify.mobile_app_jordans_phone" if p == "person.alex" else None)
+    speech, keep = await turn(house, "train Alex's voice")
     assert keep and speech.startswith("Check your phone. We're going to have you repeat some phrases")
     assert "1 of 8" in sent[-1]["message"] and PHRASES[0] in sent[-1]["message"]
     assert sent[-1]["data"]["tag"] == "better_assistant_voice_training"
@@ -282,7 +282,7 @@ async def test_phone_mode_speaker_stays_silent(house, monkeypatch):
         assert speech == ""                                  # nothing for the speaker's mic to hear
         if i < len(PHRASES) - 1:
             assert keep and f"{i + 2} of 8" in sent[-1]["message"] and PHRASES[i + 1] in sent[-1]["message"]
-    assert not keep and sent[-1]["message"] == "Done. I saved 8 samples of Jordan's voice."
+    assert not keep and sent[-1]["message"] == "Done. I saved 8 samples of Alex's voice."
 
 
 async def test_phone_mode_without_a_phone_reads_aloud(house):
@@ -313,10 +313,10 @@ async def test_start_button_then_skip_and_stop(house):
     assert started[-1]["entity_id"] == "assist_satellite.kitchen" and not started[-1]["preannounce"]
     assert said == ["We're going to have you repeat some phrases on the screen. After each ding, take a "
                     "breath, then say the highlighted phrase."]               # once, before the first ding
-    assert t.view["status"] == "training" and t.view["current"] == 1 and t.view["name"] == "Jordan"
+    assert t.view["status"] == "training" and t.view["current"] == 1 and t.view["name"] == "Alex"
     assert [p["state"] for p in t.view["phrases"]][:2] == ["current", "waiting"]
     slot = hub(house.hass).take(time.time())
-    assert slot.person == "person.jordan" and slot.phrase == PHRASES[0] and slot.satellite == "assist_satellite.kitchen"
+    assert slot.person == "person.alex" and slot.phrase == PHRASES[0] and slot.satellite == "assist_satellite.kitchen"
 
     # the speaker's first turn claims the session; the speaker says nothing, the screen moves on
     inp = ConversationInput(text=PHRASES[0], context=Context(), conversation_id="c9", device_id="dev1",
@@ -388,7 +388,7 @@ async def test_borrow_turns_off_local_commands_and_gives_back(house, monkeypatch
     monkeypatch.setattr(assist_pipeline, "async_get_pipeline", lambda hass, pid=None: pipe)
     monkeypatch.setattr(assist_pipeline, "async_update_pipeline", fake_update)
     monkeypatch.setattr(voice_training, "our_stt", lambda hass, entry_id: "stt.better_assistant_speech_to_text")
-    s = Session(person="person.jordan", name="Jordan", token="t", satellite=None)
+    s = Session(person="person.alex", name="Alex", token="t", satellite=None)
     await house.trainer._borrow(s)
     assert house.entry.runtime_data.store.data["vt_borrowed"] == {"p1": ["stt.faster_whisper", True]}
     assert updates[-1] == {"stt_engine": "stt.better_assistant_speech_to_text", "prefer_local_intents": False}
@@ -402,7 +402,7 @@ async def test_borrow_turns_off_local_commands_and_gives_back(house, monkeypatch
     # a restart in the middle: the pipeline is still switched, the saved settings are the real ones
     pipe.stt_engine, pipe.prefer_local_intents = "stt.better_assistant_speech_to_text", False
     house.entry.runtime_data.store.data["vt_borrowed"] = {"p1": ["stt.faster_whisper", True]}
-    s2 = Session(person="person.jordan", name="Jordan", token="t2")
+    s2 = Session(person="person.alex", name="Alex", token="t2")
     await house.trainer._borrow(s2)
     assert s2.borrowed == ("p1", "stt.faster_whisper", True) and hub(house.hass).engine == "stt.faster_whisper"
     await house.trainer.async_give_back_leftovers()

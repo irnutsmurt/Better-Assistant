@@ -32,8 +32,8 @@ from core.voicetrain import (
     ("Learn my voice.", (True, None)),
     ("voice training", (True, None)),
     ("start voice training please", (True, None)),
-    ("train Jordan's voice", (True, "jordan")),
-    ("Train Jordan’s voice", (True, "jordan")),
+    ("train Alex's voice", (True, "alex")),
+    ("Train Alex’s voice", (True, "alex")),
     ("learn sam s voice", (True, "sam")),
     ("train the dog", None),
     ("train my dog", None),
@@ -56,8 +56,8 @@ def test_too_short():
 
 
 def test_full_session_eight_phrases():
-    s = Session(person="person.jordan", name="Jordan", token="t")
-    assert intro("Jordan").endswith(f"Please say: {PHRASES[0]}.")
+    s = Session(person="person.alex", name="Alex", token="t")
+    assert intro("Alex").endswith(f"Please say: {PHRASES[0]}.")
     for i in range(1, len(PHRASES)):
         s.saved = i
         r = step(s, PHRASES[i - 1])
@@ -65,11 +65,11 @@ def test_full_session_eight_phrases():
         assert s.index == i
     s.saved = 8
     r = step(s, PHRASES[-1])
-    assert r.done and not r.arm and r.reply == "Done. I saved 8 samples of Jordan's voice."
+    assert r.done and not r.arm and r.reply == "Done. I saved 8 samples of Alex's voice."
 
 
 def test_reask_twice_then_skip():
-    s = Session(person="person.jordan", name="Jordan")
+    s = Session(person="person.alex", name="Alex")
     r = step(s, "uh")
     assert r.reply == f"I didn't catch that. Try again: {PHRASES[0]}." and s.index == 0 and r.arm
     r = step(s, "Turn on the living room lamps")       # a different sentence: asked again
@@ -94,25 +94,25 @@ def test_matches_phrase():
 
 
 def test_cancel_reports_what_was_kept():
-    s = Session(person="person.jordan", name="Jordan", saved=0)
+    s = Session(person="person.alex", name="Alex", saved=0)
     r = step(s, "cancel")
     assert r.done and not r.arm and r.reply == "Okay, I stopped voice training."
-    s = Session(person="person.jordan", name="Jordan", saved=3, index=3)
+    s = Session(person="person.alex", name="Alex", saved=3, index=3)
     assert step(s, "stop voice training").reply == "Okay, I stopped voice training. I kept 3 samples."
 
 
 def test_finish_without_recordings_explains():
-    s = Session(person="person.jordan", name="Jordan", index=len(PHRASES) - 1)
+    s = Session(person="person.alex", name="Alex", index=len(PHRASES) - 1)
     r = step(s, PHRASES[-1])
     assert r.done and "Better Assistant speech-to-text" in r.reply
 
 
 def test_slot_is_taken_once_and_expires():
     hub = CaptureHub()
-    hub.arm(CaptureSlot(person="person.jordan", label="train", token="a"), now=100.0)
+    hub.arm(CaptureSlot(person="person.alex", label="train", token="a"), now=100.0)
     assert hub.take(129.0).token == "a"
     assert hub.take(129.0) is None                    # used up
-    hub.arm(CaptureSlot(person="person.jordan", label="train", token="b"), now=100.0)
+    hub.arm(CaptureSlot(person="person.alex", label="train", token="b"), now=100.0)
     assert hub.take(131.0) is None and hub.slot is None   # expired, and cleared
     hub.arm(CaptureSlot(person="p", label="train", token="c"), now=0.0)
     hub.disarm("other")
@@ -145,12 +145,12 @@ def test_wav_is_readable_by_the_wave_module(tmp_path):
 
 
 def test_names_and_counts():
-    assert person_slug("person.jordan_smith") == "jordan_smith"
+    assert person_slug("person.alex_smith") == "alex_smith"
     assert person_slug(None) == person_slug("unknown") == "unknown"
     assert clip_name(datetime(2026, 11, 13, 7, 15, 2), 3) == "20261113T071502Z_3"
     assert count_text({}) == "none yet"
-    assert count_text({("train", "jordan"): 8, ("test", "jordan"): 2, ("test", "unknown"): 1}) == \
-        "jordan: 8 training, 2 test; unknown: 1 test"
+    assert count_text({("train", "alex"): 8, ("test", "alex"): 2, ("test", "unknown"): 1}) == \
+        "alex: 8 training, 2 test; unknown: 1 test"
 
 
 def test_pick_underlying():
@@ -179,7 +179,7 @@ def test_pipeline_plan_switch_and_restore():
 
 def test_echo_of_own_reply_gets_a_short_go_ahead():
     from core.voicetrain import NOTHING_HEARD
-    s = Session(person="person.jordan", name="Jordan", index=1,
+    s = Session(person="person.alex", name="Alex", index=1,
                 last_said=f"That didn't sound like the phrase. Try again: {PHRASES[1]}.")
     r = step(s, "Deep shade of blue.")                 # the speaker heard the end of its own reply
     assert r.reply == "Go ahead." and r.arm and s.index == 1

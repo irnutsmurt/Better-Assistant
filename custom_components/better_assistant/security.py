@@ -19,6 +19,8 @@ from .core.security import Attempts, matches, normalize, say_not_heard, say_ones
 
 _LOGGER = logging.getLogger(__name__)
 PENDING_SECONDS = 60
+GUEST_ADMIN_ONLY = ("Guest mode can only be turned off by an administrator, in the Better Assistant app. "
+                    "Set a voice passphrase there to turn it off by voice.")
 SECURITY_DEFAULTS = {"passphrase": "", "require_doors": True, "require_guest": True, "owner": None}
 
 
@@ -35,8 +37,16 @@ class SecuritySkills:
     def doors_need_passphrase(self) -> bool:
         return bool(self._secret()) and bool(self.security()["require_doors"])
 
+    def guest_protected(self) -> bool:
+        """Ending guest mode is protected (the default). With a passphrase, it ends by voice with the
+        passphrase; without one, only an administrator can end it, in the Better Assistant app."""
+        return bool(self.security()["require_guest"])
+
     def guest_needs_passphrase(self) -> bool:
-        return bool(self._secret()) and bool(self.security()["require_guest"])
+        return bool(self._secret()) and self.guest_protected()
+
+    def guest_switch(self) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id("switch", DOMAIN, f"{self.entry.entry_id}_guest_mode")
 
     @callback
     def apply_door_hiding(self) -> None:
@@ -48,8 +58,8 @@ class SecuritySkills:
         else:
             self.unhide_from_assist("voice_lock")
         # Home Assistant's own agent would turn the guest mode switch off with no passphrase
-        switch = er.async_get(self.hass).async_get_entity_id("switch", DOMAIN, f"{self.entry.entry_id}_guest_mode")
-        if switch and self.guest_needs_passphrase():
+        switch = self.guest_switch()
+        if switch and self.guest_protected():
             self.hide_from_assist([switch], "guest_passphrase")
         else:
             self.unhide_from_assist("guest_passphrase")
@@ -193,9 +203,11 @@ class SecuritySkills:
     async def _h_guest_off(self, slots, user_input) -> str:
         if not self.guest_on():
             return "Guest mode is already off."
-        if not self.guest_needs_passphrase():
+        if not self.guest_protected():
             await self.set_guest(False)
             return "Guest mode is off."
+        if not self._secret():
+            return GUEST_ADMIN_ONLY
         if slots.get("passphrase") is not None:
             return await self._check(slots["passphrase"], ("guest",), user_input)
         if (wait := self._attempts().locked_for(time.time())):

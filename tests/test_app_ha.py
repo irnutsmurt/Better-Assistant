@@ -22,7 +22,7 @@ async def hass(tmp_path):
     loader.async_setup(h)
     h.config_entries = config_entries.ConfigEntries(h, {})
     await bootstrap.async_load_base_functionality(h)
-    h.states.async_set("person.jordan", "home", {"friendly_name": "Jordan", "user_id": "u-jordan"})
+    h.states.async_set("person.alex", "home", {"friendly_name": "Alex", "user_id": "u-alex"})
     h.states.async_set(SAT, "idle", {"friendly_name": "Kitchen speaker"})
     yield h
     await h.async_stop(force=True)
@@ -49,7 +49,7 @@ async def app(hass, monkeypatch, options=None, data=None):
 
 class Conn:
     def __init__(self, admin=True):
-        self.user = types.SimpleNamespace(id="u-jordan" if admin else "u-kid", is_admin=admin)
+        self.user = types.SimpleNamespace(id="u-alex" if admin else "u-kid", is_admin=admin)
         self.out, self.err, self.events, self.subscriptions = None, None, [], {}
 
     def send_result(self, i, r=None): self.out = r if r is not None else {}
@@ -108,7 +108,7 @@ async def test_add_change_stop_and_delete_an_alarm(hass, monkeypatch):
     key = c.out["key"]
     alarm = skills._alarms()[key]
     assert (alarm["hour"], alarm["minute"], alarm["repeat"], alarm["music"]) == (6, 45, "weekdays", "jazz")
-    assert alarm["person"] == "person.jordan" or alarm["person"] is None
+    assert alarm["person"] == "person.alex" or alarm["person"] is None
     listed = skills.app_alarms()
     assert listed[0]["where"] == "Kitchen speaker" and "weekday" in listed[0]["said"]
 

@@ -13,37 +13,37 @@ def voice(center, n, spread=0.6):
     return [vm.unit(center + rng.normal(0, spread / np.sqrt(D), D)) for _ in range(n)]
 
 
-JORDAN, RILEY = vm.unit(rng.normal(size=D)), vm.unit(rng.normal(size=D))
+ALEX, RILEY = vm.unit(rng.normal(size=D)), vm.unit(rng.normal(size=D))
 STRANGERS = np.array([vm.unit(rng.normal(size=D)) for _ in range(160)], np.float32)
 
 
 def test_clean_drops_clips_that_are_someone_else():
-    clips = voice(JORDAN, 10) + [vm.unit(rng.normal(size=D)), vm.unit(rng.normal(size=D))]   # the TV, the speaker
+    clips = voice(ALEX, 10) + [vm.unit(rng.normal(size=D)), vm.unit(rng.normal(size=D))]   # the TV, the speaker
     keep = vm.clean(clips)
     assert sorted(keep) == list(range(10))
 
 
 def test_print_threshold_and_grade():
-    p = vm.build_print("person.jordan", {f"c{i}": e for i, e in enumerate(voice(JORDAN, 12))}, STRANGERS)
+    p = vm.build_print("person.alex", {f"c{i}": e for i, e in enumerate(voice(ALEX, 12))}, STRANGERS)
     assert p.grade == "ready" and len(p.clips) == 12 and not p.dropped
     assert vm.THRESHOLD_FLOOR <= p.threshold <= vm.THRESHOLD_CEILING
     assert p.strangers < p.threshold < p.own
-    few = vm.build_print("person.jordan", {"a": voice(JORDAN, 1)[0], "b": voice(JORDAN, 1)[0]}, STRANGERS)
+    few = vm.build_print("person.alex", {"a": voice(ALEX, 1)[0], "b": voice(ALEX, 1)[0]}, STRANGERS)
     assert few.grade == "too_few"
-    noisy = vm.build_print("person.jordan", {f"c{i}": e for i, e in enumerate(voice(JORDAN, 12, spread=6.0))}, STRANGERS)
+    noisy = vm.build_print("person.alex", {f"c{i}": e for i, e in enumerate(voice(ALEX, 12, spread=6.0))}, STRANGERS)
     assert noisy.grade in ("weak", "too_few")
 
 
 def test_identify_picks_the_speaker_or_says_not_sure():
-    prints = [vm.build_print("person.jordan", {f"r{i}": e for i, e in enumerate(voice(JORDAN, 10))}, STRANGERS).as_dict(),
-              vm.build_print("person.riley", {f"l{i}": e for i, e in enumerate(voice(RILEY, 10))}, STRANGERS).as_dict()]
-    assert vm.identify(voice(JORDAN, 1)[0], prints).person == "person.jordan"
-    assert vm.identify(voice(RILEY, 1)[0], prints).person == "person.riley"
+    prints = [vm.build_print("person.alex", {f"r{i}": e for i, e in enumerate(voice(ALEX, 10))}, STRANGERS).as_dict(),
+              vm.build_print("person.sam", {f"l{i}": e for i, e in enumerate(voice(RILEY, 10))}, STRANGERS).as_dict()]
+    assert vm.identify(voice(ALEX, 1)[0], prints).person == "person.alex"
+    assert vm.identify(voice(RILEY, 1)[0], prints).person == "person.sam"
     stranger = vm.identify(vm.unit(rng.normal(size=D)), prints)
     assert stranger.person is None and stranger.confidence == "none"
-    halfway = vm.unit(JORDAN + RILEY)                       # sounds like both: not sure, never a guess
+    halfway = vm.unit(ALEX + RILEY)                       # sounds like both: not sure, never a guess
     assert vm.identify(halfway, prints).person is None
-    assert vm.identify(voice(JORDAN, 1)[0], []).person is None
+    assert vm.identify(voice(ALEX, 1)[0], []).person is None
 
 
 def test_trim_silence_keeps_the_speech():
