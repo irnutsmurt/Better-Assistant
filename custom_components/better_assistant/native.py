@@ -123,13 +123,18 @@ def _targets(hass: HomeAssistant, result) -> list[str] | None:
 async def async_delegate(hass: HomeAssistant, user_input: conversation.ConversationInput,
                          chat_log: conversation.ChatLog, veto) -> Delegated:
     """Hand a whole sentence to Home Assistant's own commands (the "prefer handling commands locally" fast
-    path, run from here instead of from the pipeline). `veto(intent_name)` may refuse an intent before it
-    runs."""
+    path, run from here instead of from the pipeline). `veto(intent_name, entities)` may refuse an intent
+    before it runs; entities are what it would act on. If those can't be worked out, it is refused."""
     out = Delegated()
 
     def check(result) -> bool:
         out.recognized = result.intent.name
-        if veto(result.intent.name):
+        try:
+            entities = _targets(hass, result) or []
+        except Unavailable:
+            out.vetoed = result.intent.name
+            return True
+        if veto(result.intent.name, entities):
             out.vetoed = result.intent.name
             return True
         return False

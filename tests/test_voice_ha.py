@@ -315,6 +315,8 @@ async def test_config_flow_skip_creates_entry_without_voice(hass):
     result = await flow.async_step_user({})
     assert result["type"] == "menu" and result["menu_options"] == ["voice_auto", "voice_skip"]
     result = await flow.async_step_voice_skip()
+    assert result["step_id"] == "protect"                     # a passphrase is suggested, never required
+    result = await flow.async_step_protect({})
     assert result["type"] == "create_entry" and result["options"] == {}
 
 
@@ -338,7 +340,9 @@ async def test_config_flow_docker_path_leaves_pending_pipeline(hass, monkeypatch
     result = await flow.async_step_voice_pipeline({"preferred": True, "satellites": ["assist_satellite.kitchen"]})
     assert result["step_id"] == "voice_summary"
     result = await flow.async_step_voice_summary({})
-    assert result["type"] == "create_entry"
+    assert result["step_id"] == "protect"
+    result = await flow.async_step_protect({"passphrase": "  blue   kettle sings "})
+    assert result["type"] == "create_entry" and result["options"]["security"] == {"passphrase": "blue kettle sings"}
     assert result["options"][OPT_VOICE_PENDING] == {"stt": "stt.faster_whisper", "tts": "tts.piper",
                                                     "preferred": True, "satellites": ["assist_satellite.kitchen"]}
 
@@ -373,7 +377,9 @@ async def test_detection_failure_ends_in_summary_and_entry(hass, monkeypatch):
     await flow.async_step_user({})
     result = await flow.async_step_voice_auto()
     assert result["step_id"] == "voice_summary" and "no registry" in result["description_placeholders"]["summary"]
-    assert (await flow.async_step_voice_summary({}))["type"] == "create_entry"
+    assert (await flow.async_step_voice_summary({}))["step_id"] == "protect"
+    assert (await flow.async_step_protect({"passphrase": "abc"}))["errors"] == {"base": "passphrase_short"}
+    assert (await flow.async_step_protect({}))["type"] == "create_entry"
 
 
 async def test_failed_task_still_reaches_pipeline_step(hass, monkeypatch):

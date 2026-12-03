@@ -91,6 +91,11 @@ async def _check_key(flow: ConfigFlow, key: str) -> str | None:
     return None
 
 
+PROTECT_SCHEMA = vol.Schema({
+    vol.Optional("passphrase"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+})
+
+
 class BetterAssistantConfigFlow(VoiceSetupMixin, ConfigFlow, domain=DOMAIN):
     VERSION = 1
     _key = ""
@@ -117,8 +122,24 @@ class BetterAssistantConfigFlow(VoiceSetupMixin, ConfigFlow, domain=DOMAIN):
         return None
 
     def _voice_finish(self, pending: dict[str, Any] | None) -> ConfigFlowResult:
-        return self.async_create_entry(title=TITLE, data={CONF_API_KEY: self._key},
-                                       options={OPT_VOICE_PENDING: pending} if pending else {})
+        self._pending_voice = pending
+        return self.async_show_form(step_id="protect", data_schema=PROTECT_SCHEMA)
+
+    async def async_step_protect(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Recommended, never required: a voice passphrase. Guest mode is protected either way; without a
+        passphrase only an administrator can end it, in the app."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            secret = " ".join((user_input.get("passphrase") or "").split())
+            if secret and len(secret) < 6:
+                errors["base"] = "passphrase_short"
+            else:
+                pending = getattr(self, "_pending_voice", None)
+                options: dict[str, Any] = {OPT_VOICE_PENDING: pending} if pending else {}
+                if secret:
+                    options[OPT_SECURITY] = {"passphrase": secret}
+                return self.async_create_entry(title=TITLE, data={CONF_API_KEY: self._key}, options=options)
+        return self.async_show_form(step_id="protect", data_schema=PROTECT_SCHEMA, errors=errors)
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Change or remove the API key."""

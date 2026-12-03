@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from . import BetterAssistantConfigEntry, native
 from .const import (
+    DOMAIN,
     CONF_API_KEY,
     OPT_ASSISTANT_FIRST,
     DEFAULTS,
@@ -39,6 +40,7 @@ from .core.router import local_answer
 from .core.safety import is_sensitive, lets_in
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
+from .security import GUEST_ADMIN_ONLY
 from .voice_diag import note
 from .core.timeparse import city_zone, world_clock
 from .sensor import device_info
@@ -135,6 +137,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                     state = self.hass.states.get(eid)
                     if lets_in(eid, state.attributes.get("device_class") if state else None, found.intent or "",
                                protected):
+                        if eid == self._guest_switch():
+                            return "I didn't do any of that. Guest mode can't be changed as part of a list."
                         label = state.name if state else eid
                         return (f"I didn't do any of that. I only open or unlock the {label} when it's asked for "
                                 f"on its own.")
@@ -193,15 +197,36 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             _LOGGER.warning("Couldn't read guest mode; treating it as on", exc_info=True)
             return True
 
-    def _veto(self, intent_name: str) -> bool:
-        """Home Assistant intents this agent refuses to hand over: the guest-mode ones, while it's on."""
-        return intent_name in NATIVE_GUEST_BLOCKED and self._guest_on()
+    def _veto(self, intent_name: str, entities: list[str] | None = None) -> bool:
+        """Home Assistant intents this agent refuses to hand over: the guest-mode ones while it's on, and
+        anything on the guest mode switch while ending guest mode is protected."""
+        if intent_name in NATIVE_GUEST_BLOCKED and self._guest_on():
+            return True
+        switch = self._guest_switch()
+        return bool(switch and entities and switch in entities)
+
+    def _guest_switch(self) -> str | None:
+        """The guest mode switch while it is protected; if that can't be read, the switch anyway."""
+        try:
+            skills = self._entry.runtime_data.skills
+            switch = skills.guest_switch()
+            return switch if skills.guest_protected() else None
+        except Exception:  # noqa: BLE001
+            return f"switch.{DOMAIN}_guest_mode"
+
+    def _vetoed_reply(self, intent_name: str) -> str:
+        return GUEST_REPLY if intent_name in NATIVE_GUEST_BLOCKED else GUEST_ADMIN_ONLY
 
     def _protected(self) -> list[str]:
+        """Protected doors, and the guest mode switch while protected: never by near-miss or in a list."""
+        out: list[str] = []
         try:
-            return self._entry.runtime_data.skills.protected_doors()
+            out = list(self._entry.runtime_data.skills.protected_doors())
         except Exception:  # noqa: BLE001
-            return []
+            pass
+        if switch := self._guest_switch():
+            out.append(switch)
+        return out
 
     async def _native_loose(self, user_input: conversation.ConversationInput,
                             chat_log: conversation.ChatLog) -> tuple[tuple | None, native.Understood | None]:
@@ -243,7 +268,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         if delegated is None:                                # native first: the pipeline tried already
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
             if delegated.vetoed:
-                return GUEST_REPLY, False
+                return self._vetoed_reply(delegated.vetoed), False
             if delegated.response is not None:               # "prefer handling commands locally" is off
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
@@ -295,7 +320,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
             if delegated.vetoed:
                 note(path="native", intent=delegated.vetoed)
-                return GUEST_REPLY, False
+                return self._vetoed_reply(delegated.vetoed), False
             if delegated.response is not None:
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False

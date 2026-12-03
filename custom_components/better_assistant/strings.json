@@ -55,12 +55,20 @@
       "voice_summary": {
         "title": "Voice setup",
         "description": "{summary}"
+      },
+      "protect": {
+        "title": "Voice passphrase (recommended)",
+        "description": "A few words only your household knows. With it, people can end guest mode and open locks, garage doors and gates by voice after saying the passphrase. You can skip this: guest mode is still protected, and only an administrator can end it, in the Better Assistant app. You can set or change the passphrase later under Security.",
+        "data": {
+          "passphrase": "Passphrase (optional)"
+        }
       }
     },
     "error": {
       "invalid_auth": "The API key was refused.",
       "cannot_connect": "Could not reach the Brave Search API.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "passphrase_short": "Use at least 6 characters, ideally three or four words. Or leave it empty for now."
     },
     "abort": {
       "already_configured": "Already set up. Use Configure to change settings.",
@@ -394,12 +402,12 @@
       },
       "security": {
         "title": "Security",
-        "description": "Passphrase: {passphrase_state}. With a passphrase, opening locks, garage doors and gates (the ones listed under Guest mode) and ending guest mode by voice need it: \"open the garage door, passphrase followed by your words\", or just \"open the garage door\" on a voice speaker and answer the question. Those doors are hidden from Home Assistant's own voice commands while this is on. Without a passphrase, anyone who can talk to a speaker can open them.",
+        "description": "Passphrase: {passphrase_state}. With a passphrase, opening locks, garage doors and gates (the ones listed under Guest mode) and ending guest mode by voice need it: \"open the garage door, passphrase followed by your words\", or just \"open the garage door\" on a voice speaker and answer the question. Those doors are hidden from Home Assistant's own voice commands while this is on. Ending guest mode is protected by default: without a passphrase, only an administrator can end it, in the Better Assistant app. Turning that protection off lets anyone who can talk to a speaker, including a guest, end guest mode and hear your calendars, notes, reminders and messages.",
         "data": {
           "passphrase": "New passphrase (leave empty to keep the current one)",
           "clear_passphrase": "Remove the passphrase",
           "require_doors": "Require passphrase to open locks and doors by voice",
-          "require_guest": "Require passphrase to end guest mode by voice",
+          "require_guest": "Protect ending guest mode (passphrase by voice, or an administrator in the app)",
           "owner": "Tell this person's phone about passphrase use"
         },
         "data_description": {
