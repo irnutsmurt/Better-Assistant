@@ -380,6 +380,17 @@ class BetterAssistantApp extends HTMLElement {
           <input type="number" min="0" max="100000" data-set="monthly_cap" value="${s.monthly_cap}" ${dis ? "disabled" : ""}></div>
         <div class="setting"><div class="main"><div class="name">Say where the answer came from</div></div>
           ${this._switch('data-set="speak_source"', s.speak_source, dis)}</div></div>
+      ${s.guest ? `<div class="card"><h3>Guest mode</h3>
+        <p class="lead">For visitors: calendars, notes, reminders, messages and sleep data stay private, and doors can't be opened by voice.</p>
+        <div class="setting"><div class="main"><div class="name">Guest mode</div></div>
+          ${this._switch('data-set="guest_mode"', s.guest.on, dis)}</div>
+        <div class="setting"><div class="main"><div class="name">Protect turning guest mode off</div>
+          <div class="sub">${s.guest.protected
+            ? (s.guest.has_passphrase ? "By voice it needs the passphrase. Administrators can always turn it off here."
+              : "Only administrators can turn it off, here. Set a voice passphrase under More settings › Security to turn it off by voice.")
+            : ""}</div></div>
+          ${this._switch('data-set="guest_protection"', s.guest.protected, dis)}</div>
+        ${s.guest.protected ? "" : `<div class="note"><b>Protection is off.</b> Anyone who can talk to a speaker, including a guest, can say "turn off guest mode" and then hear your calendars, notes, reminders and messages. Turn protection back on unless everyone in the house is trusted.</div>`}</div>` : ""}
       <div class="card"><h3>Understanding</h3>
         <div class="setting"><div class="main"><div class="name">Only search for questions</div>
           <div class="sub">Something misheard gets "Sorry, I didn't catch that." instead of a web search.</div></div>
