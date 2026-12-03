@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from .const import (ALARM_SECONDS, ALARM_URL, DEFAULTS, DOMAIN, OPT_ALARM_MUSIC, OPT_ALARM_SPEAKER, OPT_SNOOZE,
                     OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, RAMP_FROM, RAMP_SECONDS, RING_MINUTES, SNOOZE_GRACE)
 from .core import intents as sentences, keywords
+from .voice_diag import note, note_call
 from .core.features import (
     ALL_SPEAKERS,
     DEFAULT_MUSIC,
@@ -241,7 +242,9 @@ class Skills(HouseSkills, SecuritySkills):
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
         except Exception:  # noqa: BLE001 - a missing speaker or phone must not stop the rest
             _LOGGER.warning("Could not call %s.%s", domain, service, exc_info=True)
+            note_call(domain, service, data, False)
             return False
+        note_call(domain, service, data, True)
         return True
 
     async def announce(self, satellites: list[str], message: str) -> None:
@@ -274,6 +277,7 @@ class Skills(HouseSkills, SecuritySkills):
         return sentences.recognize_loosely(text, people, lists=self.slot_lists(), disabled=self.disabled_features())
 
     async def async_handle(self, match: Match, text: str, user_input: conversation.ConversationInput) -> str:
+        note(intent=match.intent)
         if match.intent in TIMER_INTENTS:
             return await self._builtin_timer(match, text, user_input)
         if self.guest_blocks(match.intent):

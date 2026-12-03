@@ -194,3 +194,14 @@ E. Robustness
 2. M1 remainder: voice diagnostics switch (section 5), wake-word select explanation in the app, run
    the physical baseline (section 6), record numbers here.
 3. Then M2, starting with the A/B pipeline comparison and the room-exposure decision.
+
+## 8. Owner decisions (2026-12-02)
+
+- Wake words: "Okay Nabu" → slot 1 (Better Assistant pipeline, local STT); "Hey Jarvis" → slot 2
+  ("Ask anything"). The device already had both active; HA's selects were stale and now show them.
+- Security fixes released as stable 0.2.7 and voice beta 0.2.8b1; 0.2.8b1 installed on the house.
+- Room commands (M2):
+  - "turn off the kitchen" / "kitchen lights off" → lights only (lights, and switches acting as lights).
+  - "turn off **everything** in the kitchen" → everything in the room **including plugs**
+    (lights, switches, plugs, fans, media players). Owner's call: "everything" means everything.
+- Diagnostics (M1): approved; build it.

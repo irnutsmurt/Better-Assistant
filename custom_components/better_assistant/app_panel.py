@@ -27,7 +27,7 @@ from .const import (
     CONF_API_KEY, DEFAULTS, DOMAIN, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, OPT_ALARM_MUSIC, OPT_ALARM_SPEAKER,
     OPT_COMPOUND, OPT_FEATURES, OPT_MAX_PARTS, OPT_MONTHLY_CAP, OPT_QUESTION_GUARD, OPT_SNOOZE,
     OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_SPEAK_SOURCE, OPT_VM_ENABLED, OPT_VT_ENABLED, OPT_VT_PHONE,
-    OPT_WEB_SEARCH,
+    OPT_WEB_SEARCH, OPT_DIAGNOSTICS, OPT_DIAG_TEXT,
 )
 
 PANEL_PATH = "better-assistant"
@@ -253,7 +253,15 @@ def app_view(hass: HomeAssistant, user) -> dict[str, Any]:
         },
         "voice": {"training_on": bool(entry.options.get(OPT_VT_ENABLED)),
                   "match_on": bool(entry.options.get(OPT_VM_ENABLED))},
+        "diagnostics": _diagnostics(entry) if admin else None,     # what people said: administrators only
     }
+
+
+def _diagnostics(entry) -> dict[str, Any]:
+    diag = getattr(entry.runtime_data, "diag", None)
+    on = bool(diag and diag.enabled)
+    return {"on": on, "keep_text": bool(_opt(entry, OPT_DIAG_TEXT)),
+            "readable": diag.readable if diag else None, "rows": diag.rows() if on else []}
 
 
 # ------------------------------------------------------------------ commands
@@ -387,6 +395,8 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional(OPT_ALARM_SPEAKER): vol.Any(None, str),
     vol.Optional(OPT_ALARM_MUSIC): vol.All(str, vol.Length(max=500)),
     vol.Optional(OPT_VT_ENABLED): vol.In([True]),             # turning it off: More settings (it tidies up)
+    vol.Optional(OPT_DIAGNOSTICS): bool,
+    vol.Optional(OPT_DIAG_TEXT): bool,
 })
 
 

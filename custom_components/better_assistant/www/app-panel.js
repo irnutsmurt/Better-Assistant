@@ -757,8 +757,52 @@ class BetterAssistantApp extends HTMLElement {
           ${this._switch('data-set="compound_commands"', s.compound_commands, dis)}</div>
         ${s.compound_commands ? `<div class="setting"><div class="main"><div class="name">Most things in one request</div></div>
           <select data-set="max_compound_parts" ${dis ? "disabled" : ""}>${parts}</select></div>` : ""}</div>
+      ${v.diagnostics ? this._diagnostics(v) : ""}
       <div class="card"><h3>More settings</h3><p class="lead">Devices for each feature, the voice passphrase, voice setup and the rest.</p>
         <button class="wide" data-link="/config/integrations/integration/better_assistant">Open all settings</button></div>`;
+  }
+
+  // ------------------------------------------------------------ diagnostics (administrators only)
+  _diagnostics(v) {
+    const g = v.diagnostics;
+    const names = Object.fromEntries(v.speakers.map((s) => [s.value, s.label]));
+    const sec = (ms) => (ms === null || ms === undefined ? "" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+    const stage = (label, ms) => (ms === null || ms === undefined ? "" : `<span class="chip">${label} ${sec(ms)}</span>`);
+    const rows = g.rows.map((r) => {
+      const when = r.at ? new Date(r.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
+      const who = names[r.satellite] || (r.satellite ? r.satellite.replace(/^assist_satellite\./, "") : "App or phone");
+      const calls = r.calls.map((c) => `${c.ok ? "" : "✗ "}${this._esc(c.service)} ${this._esc(c.entities.join(", "))}`).join("<br>");
+      const s = r.stages || {};
+      const text = g.keep_text && (r.heard || r.said)
+        ? `<div class="sub">${r.heard ? `Heard: “${this._esc(r.heard)}”` : ""}${r.said ? `<br>Said: “${this._esc(r.said)}”` : ""}</div>` : "";
+      const bad = r.outcome !== "ok" && r.outcome !== "native";
+      return `<div class="row${bad ? " attn" : ""}"><ha-icon icon="${bad ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}"></ha-icon>
+        <div class="main"><div class="name">${this._esc(r.outcome_name)}${r.path_name ? ` · ${this._esc(r.path_name)}` : ""}</div>
+          <div class="sub">${this._esc(when)} · ${this._esc(who)}${r.intent ? ` · ${this._esc(r.intent)}` : ""}${r.follow_up ? " · kept listening" : ""}${r.error_code ? ` · ${this._esc(r.error_code)}` : ""}</div>
+          ${calls ? `<div class="sub">${calls}</div>` : ""}${text}
+          <div class="chips">${stage("Speaking", s.listening)}${stage("Speech-to-text", s.stt)}${stage("Understanding", s.understand)}${stage("Better Assistant", s.ours)}${stage("Reply", s.reply)}${stage("Playing reply", s.spoken)}${stage("Total", s.total)}</div></div></div>`;
+    }).join("");
+    const unreadable = g.on && g.readable === false
+      ? `<div class="note">Home Assistant's voice timings couldn't be read on this version, so only Better Assistant's own part is shown.</div>` : "";
+    return `<div class="card"><h3>Voice diagnostics</h3>
+        <p class="lead">A list of your last 50 voice requests: how long each step took, which part answered, what it switched and whether that worked. Kept in memory only, gone on restart. Only administrators see it.</p>
+        <div class="setting"><div class="main"><div class="name">Keep a list of voice requests</div></div>
+          ${this._switch('data-set="diagnostics"', g.on, false)}</div>
+        ${g.on ? `<div class="setting"><div class="main"><div class="name">Include what was said</div>
+          <div class="sub">The words heard and the reply. A passphrase is never kept.</div></div>
+          ${this._switch('data-set="diagnostics_text"', g.keep_text, false)}</div>` : ""}
+        ${unreadable}
+        ${g.on ? (rows || '<p class="lead">Nothing yet. Talk to a speaker and it shows up here.</p>') : ""}
+        ${g.on && g.rows.length ? '<button class="wide" data-diag-export="1">Save as a file</button>' : ""}</div>`;
+  }
+
+  _exportDiagnostics() {
+    const blob = new Blob([JSON.stringify(this._view.diagnostics.rows, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `better-assistant-voice-${new Date().toISOString().slice(0, 16).replace(":", "")}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   async _setOption(key, value) {
@@ -829,6 +873,7 @@ class BetterAssistantApp extends HTMLElement {
       if (confirm("Delete this alarm?")) this._ws({ type: "better_assistant/app/alarm", action: "delete", key: d.alarmDelete }, "Alarm deleted");
     }
     else if (d.alarmStop) this._ws({ type: "better_assistant/app/alarm", action: "stop", key: d.alarmStop }, "Alarm off");
+    else if (d.diagExport) this._exportDiagnostics();
     else if (d.item) {
       if (confirm("Delete it?")) this._ws({ type: "better_assistant/app/item", list: d.item, uid: d.uid }, "Deleted");
     }

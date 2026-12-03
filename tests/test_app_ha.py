@@ -181,6 +181,18 @@ async def test_settings_are_for_administrators(hass, monkeypatch):
     assert entry.options["voice_training"] is True and entry.options["voice_training_phone"] is True
 
 
+async def test_voice_diagnostics_are_for_administrators(hass, monkeypatch):
+    from custom_components.better_assistant.voice_diag import VoiceDiagnostics
+    entry = await app(hass, monkeypatch, options={"diagnostics": True})
+    entry.runtime_data.diag = VoiceDiagnostics(hass)
+    entry.runtime_data.diag.configure(True, False)
+    entry.runtime_data.diag.records.append({"at": "2026-12-02T17:00:00+00:00", "path": "web", "heard": "secret"})
+    assert app_panel.app_view(hass, types.SimpleNamespace(is_admin=False))["diagnostics"] is None
+    shown = app_panel.app_view(hass, types.SimpleNamespace(is_admin=True))["diagnostics"]
+    assert shown["on"] and shown["rows"][0]["path"] == "web" and "heard" not in shown["rows"][0]   # words off
+    entry.runtime_data.diag.stop()
+
+
 async def test_fix_points_a_speaker_at_better_assistant(hass, monkeypatch):
     await app(hass, monkeypatch)
     from homeassistant.helpers import device_registry as dr, entity_registry as er

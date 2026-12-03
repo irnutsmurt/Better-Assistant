@@ -266,6 +266,23 @@ commands locally" on, sentences Home Assistant handled itself never reach the ag
 only text the agent saw. (Home Assistant's pipeline run history is internal and not a stable API for
 custom integrations, so it isn't used.)
 
+## Voice diagnostics (off by default)
+
+For finding out why a request went wrong. In the app, **Settings > Voice diagnostics** (administrators
+only) keeps a list of the last 50 voice requests, in memory only, gone on restart. Each line shows:
+
+- the result: worked, nothing heard, another speaker took it, not understood, device didn't respond,
+  reply couldn't be spoken, or answered by Home Assistant itself;
+- which part answered (our sentences, keyword fallback, Home Assistant after clean-up, offline answer,
+  web search…), the intent, and every device it switched with whether that worked;
+- how long each step took: speaking, speech-to-text, understanding, Better Assistant's own part, the
+  reply, and playing it.
+
+**Save as a file** downloads the list. The words heard and the reply are only kept if you also turn on
+**Include what was said**, and never for a passphrase. The step timings come from Home Assistant's
+voice debug history, which has no official API: if a future Home Assistant changes it, the list says so
+and shows only Better Assistant's own part.
+
 ## Voice training (experimental)
 
 Off by default, and **nothing is recorded until you turn it on**. It collects labelled voice clips for

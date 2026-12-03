@@ -29,6 +29,8 @@ OPT_VT_SATELLITE = "voice_training_satellite"  # speaker the phone's Start butto
 OPT_VT_STT = "voice_stt_engine"            # engine the pass-through wraps (None = pick one)
 OPT_VM_ENABLED = "voice_match"            # recognise trained voices (downloads the model once)
 OPT_VT_ORIGINALS = "voice_stt_originals"   # pipeline id -> its speech-to-text before we switched it
+OPT_DIAGNOSTICS = "diagnostics"            # keep a table of recent voice requests (in memory only)
+OPT_DIAG_TEXT = "diagnostics_text"         # ...with the words heard and said (never a passphrase)
 
 DEFAULTS = {
     OPT_WEB_SEARCH: True,
@@ -41,6 +43,8 @@ DEFAULTS = {
     OPT_SNOOZE: 5,
     OPT_SNOOZE_ENABLED: True,
     OPT_SNOOZE_LIMIT: None,
+    OPT_DIAGNOSTICS: False,
+    OPT_DIAG_TEXT: False,
 }
 
 STORAGE_VERSION = 1
