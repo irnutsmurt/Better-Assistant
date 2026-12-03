@@ -20,7 +20,7 @@ from custom_components.better_assistant.core.voicetrain import wav_bytes  # noqa
 
 rng = np.random.default_rng(3)
 D = 192
-JORDAN, RILEY = vm.unit(rng.normal(size=D)), vm.unit(rng.normal(size=D))
+ALEX, RILEY = vm.unit(rng.normal(size=D)), vm.unit(rng.normal(size=D))
 
 
 @pytest.fixture
@@ -29,8 +29,8 @@ async def hass(tmp_path):
     loader.async_setup(h)
     h.config_entries = config_entries.ConfigEntries(h, {})
     await bootstrap.async_load_base_functionality(h)
-    h.states.async_set("person.jordan", "home", {"friendly_name": "Jordan", "user_id": "u-jordan"})
-    h.states.async_set("person.riley", "home", {"friendly_name": "Riley", "user_id": "u-riley"})
+    h.states.async_set("person.alex", "home", {"friendly_name": "Alex", "user_id": "u-alex"})
+    h.states.async_set("person.sam", "home", {"friendly_name": "Sam", "user_id": "u-sam"})
     yield h
     await h.async_stop(force=True)
 
@@ -51,7 +51,7 @@ def matcher(hass):
     m = vmf.VoiceMatcher(hass, entry)
     m.status = "ready"
     m._strangers = np.array([vm.unit(rng.normal(size=D)) for _ in range(80)], np.float32)
-    m._embedder = lambda samples: JORDAN              # every live request sounds like Jordan
+    m._embedder = lambda samples: ALEX              # every live request sounds like Alex
     entry.runtime_data = types.SimpleNamespace(matcher=m, trainer=None, skills=None)
     return m
 
@@ -59,29 +59,29 @@ def matcher(hass):
 async def test_rebuild_drops_odd_clips_and_identifies(hass):
     root = vmf.voice_dir(hass)
     for i in range(8):
-        put(root, "train", "person.jordan", f"20261113T1000{i:02d}Z_{i}", JORDAN)
-    put(root, "train", "person.jordan", "20261113T100099Z_9", RILEY)            # the TV in Jordan's training
+        put(root, "train", "person.alex", f"20261113T1000{i:02d}Z_{i}", ALEX)
+    put(root, "train", "person.alex", "20261113T100099Z_9", RILEY)            # the TV in Alex's training
     for i in range(6):
-        put(root, "train", "person.riley", f"20261113T1100{i:02d}Z_{i}", RILEY)
-    put(root, "test", "unknown", "20261113T120000Z_1", JORDAN)                  # everyday, unconfirmed: not used
+        put(root, "train", "person.sam", f"20261113T1100{i:02d}Z_{i}", RILEY)
+    put(root, "test", "unknown", "20261113T120000Z_1", ALEX)                  # everyday, unconfirmed: not used
     m = matcher(hass)
     await m.async_rebuild()
     by = {p["person"]: p for p in m.prints}
-    assert by["person.jordan"]["grade"] == "ready" and len(by["person.jordan"]["clips"]) == 8
-    assert by["person.jordan"]["dropped"] == ["train~jordan~20261113T100099Z_9"]
-    assert len(by["person.riley"]["clips"]) == 6
-    assert json.loads((root / "prints.json").read_text())[0]["person"] in ("person.riley", "person.jordan")
+    assert by["person.alex"]["grade"] == "ready" and len(by["person.alex"]["clips"]) == 8
+    assert by["person.alex"]["dropped"] == ["train~alex~20261113T100099Z_9"]
+    assert len(by["person.sam"]["clips"]) == 6
+    assert json.loads((root / "prints.json").read_text())[0]["person"] in ("person.sam", "person.alex")
     match = await m.async_identify(b"\1\0" * 16000, 16000)
-    assert match.person == "person.jordan" and m.recent() is match
+    assert match.person == "person.alex" and m.recent() is match
     m._last = (match, time.time() - 60)
     assert m.recent() is None                                                # only for the request it came with
 
 
 async def test_recordings_tab_permissions_assign_and_delete(hass, monkeypatch):
     root = vmf.voice_dir(hass)
-    jordan_clip = put(root, "test", "person.jordan", "20261113T130000Z_1", JORDAN, {"match": {"person": "person.jordan", "score": 0.6}})
+    jordan_clip = put(root, "test", "person.alex", "20261113T130000Z_1", ALEX, {"match": {"person": "person.alex", "score": 0.6}})
     unknown = put(root, "test", "unknown", "20261113T130100Z_2", RILEY, {"match": {"person": None, "score": 0.2}})
-    riley_clip = put(root, "train", "person.riley", "20261113T130200Z_3", RILEY)
+    riley_clip = put(root, "train", "person.sam", "20261113T130200Z_3", RILEY)
     m = matcher(hass)
     entry = types.SimpleNamespace(options={}, runtime_data=types.SimpleNamespace(matcher=m, trainer=object(), skills=object()))
 
@@ -99,7 +99,7 @@ async def test_recordings_tab_permissions_assign_and_delete(hass, monkeypatch):
             await asyncio.sleep(0.01)
 
     admin = types.SimpleNamespace(id="u-admin", is_admin=True)
-    riley = types.SimpleNamespace(id="u-riley", is_admin=False)
+    sam = types.SimpleNamespace(id="u-sam", is_admin=False)
     monkeypatch.setattr(voice_panel, "_entry", lambda h: entry)
     monkeypatch.setattr(voice_panel, "async_sign_path", lambda hass, path, exp, refresh_token_id=None: path + "?authSig=x")
 
@@ -107,36 +107,36 @@ async def test_recordings_tab_permissions_assign_and_delete(hass, monkeypatch):
     voice_panel.ws_clips(hass, c, {"id": 1, "limit": 100})
     await done(c)
     assert c.err is None, c.err
-    assert {x["id"] for x in c.out["clips"]} == {"test~jordan~20261113T130000Z_1", "test~unknown~20261113T130100Z_2",
-                                                "train~riley~20261113T130200Z_3"}
+    assert {x["id"] for x in c.out["clips"]} == {"test~alex~20261113T130000Z_1", "test~unknown~20261113T130100Z_2",
+                                                "train~sam~20261113T130200Z_3"}
     assert c.out["clips"][0]["url"].startswith("/api/better_assistant/voice_clip/")
 
-    c = Conn(riley)                                       # not an admin: her own clips and unassigned ones
+    c = Conn(sam)                                       # not an admin: her own clips and unassigned ones
     voice_panel.ws_clips(hass, c, {"id": 2, "limit": 100})
     await done(c)
     assert c.err is None, c.err
-    assert {x["id"] for x in c.out["clips"]} == {"test~unknown~20261113T130100Z_2", "train~riley~20261113T130200Z_3"}
-    assert [p["person"] for p in c.out["people"]] == ["person.riley"]
+    assert {x["id"] for x in c.out["clips"]} == {"test~unknown~20261113T130100Z_2", "train~sam~20261113T130200Z_3"}
+    assert [p["person"] for p in c.out["people"]] == ["person.sam"]
     c.out = c.err = None
     voice_panel.ws_clip_action(hass, c, {"id": 3, "action": "assign", "clip": "test~unknown~20261113T130100Z_2",
-                                         "person": "person.jordan"})
+                                         "person": "person.alex"})
     await done(c)
     assert c.err[0] == "unauthorized"                     # can't label someone else's voice
 
-    c = Conn(riley)                                       # "That was me"
+    c = Conn(sam)                                       # "That was me"
     c.out = c.err = None
     voice_panel.ws_clip_action(hass, c, {"id": 4, "action": "assign", "clip": "test~unknown~20261113T130100Z_2",
-                                         "person": "person.riley"})
+                                         "person": "person.sam"})
     await done(c)
-    moved = root / "test" / "riley" / "20261113T130100Z_2.wav"
+    moved = root / "test" / "sam" / "20261113T130100Z_2.wav"
     assert c.err is None and moved.exists() and not unknown.exists()
     meta = json.loads(moved.with_suffix(".json").read_text())
-    assert meta["person"] == meta["confirmed"] == "person.riley"
-    assert len({p["person"]: p for p in m.prints}["person.riley"]["clips"]) == 2      # learned from it
+    assert meta["person"] == meta["confirmed"] == "person.sam"
+    assert len({p["person"]: p for p in m.prints}["person.sam"]["clips"]) == 2      # learned from it
 
     c = Conn(admin)                                       # "Someone else / the TV", then delete
     c.out = c.err = None
-    voice_panel.ws_clip_action(hass, c, {"id": 5, "action": "assign", "clip": "test~jordan~20261113T130000Z_1",
+    voice_panel.ws_clip_action(hass, c, {"id": 5, "action": "assign", "clip": "test~alex~20261113T130000Z_1",
                                          "person": "other"})
     await done(c)
     other = root / "other" / "other" / "20261113T130000Z_1.wav"
@@ -147,7 +147,7 @@ async def test_recordings_tab_permissions_assign_and_delete(hass, monkeypatch):
     assert not other.exists() and not other.with_suffix(".json").exists()
 
     c.out = c.err = None
-    voice_panel.ws_clip_action(hass, c, {"id": 7, "action": "delete_person", "person": "person.riley"})
+    voice_panel.ws_clip_action(hass, c, {"id": 7, "action": "delete_person", "person": "person.sam"})
     await done(c)
     assert not riley_clip.exists() and not moved.exists()
 
@@ -164,11 +164,11 @@ async def test_skills_use_voice_match_when_no_one_is_signed_in(hass):
     ui = ConversationInput(text="x", context=Context(), conversation_id="c", device_id="d", satellite_id=None,
                            language="en", agent_id="conversation.x")
     assert skills.speaker_person(ui) is None                                   # two people, nobody recognised
-    m._last = (vm.Match("person.riley", 0.6), time.time())
-    assert skills.speaker_person(ui) == "person.riley"
-    signed_in = ConversationInput(text="x", context=Context(user_id="u-jordan"), conversation_id="c", device_id="d",
+    m._last = (vm.Match("person.sam", 0.6), time.time())
+    assert skills.speaker_person(ui) == "person.sam"
+    signed_in = ConversationInput(text="x", context=Context(user_id="u-alex"), conversation_id="c", device_id="d",
                                   satellite_id=None, language="en", agent_id="conversation.x")
-    assert skills.speaker_person(signed_in) == "person.jordan"                    # the app's login still wins
+    assert skills.speaker_person(signed_in) == "person.alex"                    # the app's login still wins
 
 
 async def test_who_am_i(hass):
@@ -178,7 +178,7 @@ async def test_who_am_i(hass):
     from custom_components.better_assistant.core.intents import recognize
     from custom_components.better_assistant.skills import Skills
     for text in ("who am I", "do you know who I am", "do you recognise my voice", "who's talking"):
-        assert recognize(text, ["jordan"]).intent == "WhoAmI", text
+        assert recognize(text, ["alex"]).intent == "WhoAmI", text
     m = matcher(hass)
     m.entry.options = {"voice_training": True, "voice_match": True}
     skills = Skills.__new__(Skills)
@@ -189,17 +189,17 @@ async def test_who_am_i(hass):
                                  device_id="d" if voice else None, satellite_id=None, language="en", agent_id="x")
     ask = lambda u: skills._h_who_am_i({}, u)
     assert await ask(ui()) == "Nobody has taught me their voice yet. You can in the Better Assistant app, on the Voice page."
-    m.prints = [{"person": "person.jordan"}]
-    m._last = (vm.Match("person.jordan", 0.62), time.time())
+    m.prints = [{"person": "person.alex"}]
+    m._last = (vm.Match("person.alex", 0.62), time.time())
     heard = [await ask(ui()) for _ in range(30)]
-    assert all("Jordan" in r for r in heard) and len(set(heard)) > 3        # worded differently each time
+    assert all("Alex" in r for r in heard) and len(set(heard)) > 3        # worded differently each time
     assert all(a != b for a, b in zip(heard, heard[1:]))                 # never the same twice in a row
-    m._last = (vm.Match(None, 0.42, "person.riley"), time.time())
+    m._last = (vm.Match(None, 0.42, "person.sam"), time.time())
     unsure = await ask(ui())
-    assert unsure in [line.format(name="Riley") for line in WHO_UNSURE]
-    m._last = (vm.Match(None, 0.05, "person.jordan"), time.time())
+    assert unsure in [line.format(name="Sam") for line in WHO_UNSURE]
+    m._last = (vm.Match(None, 0.05, "person.alex"), time.time())
     assert await ask(ui()) in WHO_UNKNOWN
-    assert await ask(ui(user="u-riley", voice=False)) in [line.format(name="Riley") for line in WHO_SIGNED_IN]
+    assert await ask(ui(user="u-sam", voice=False)) in [line.format(name="Sam") for line in WHO_SIGNED_IN]
     assert (await ask(ui(voice=False))).startswith("I can only tell who you are by your voice")
     m.entry.options = {"voice_training": True}
     assert (await ask(ui())).startswith("I don't know voices yet")
@@ -207,9 +207,9 @@ async def test_who_am_i(hass):
 
 async def test_turning_voice_match_off_deletes_unlabelled_everyday_recordings(hass):
     root = vmf.voice_dir(hass)
-    train = put(root, "train", "person.jordan", "20261113T100000Z_1", JORDAN)
-    labelled = put(root, "test", "person.jordan", "20261113T100100Z_2", JORDAN, {"confirmed": "person.jordan"})
-    loose = put(root, "test", "unknown", "20261113T100200Z_3", JORDAN)
+    train = put(root, "train", "person.alex", "20261113T100000Z_1", ALEX)
+    labelled = put(root, "test", "person.alex", "20261113T100100Z_2", ALEX, {"confirmed": "person.alex"})
+    loose = put(root, "test", "unknown", "20261113T100200Z_3", ALEX)
     assert vmf.delete_everyday(root) == 1
     assert train.exists() and labelled.exists() and not loose.exists()
     assert not loose.with_suffix(".json").exists() and not loose.with_name(loose.stem + ".emb.npy").exists()
@@ -252,8 +252,8 @@ async def test_voice_match_covers_every_assistant_with_its_own_engine(hass, monk
 
 async def test_label_or_delete_many_recordings_at_once(hass, monkeypatch):
     root = vmf.voice_dir(hass)
-    a = put(root, "test", "unknown", "20261114T010000Z_1", JORDAN)
-    b = put(root, "test", "unknown", "20261114T010100Z_2", JORDAN)
+    a = put(root, "test", "unknown", "20261114T010000Z_1", ALEX)
+    b = put(root, "test", "unknown", "20261114T010100Z_2", ALEX)
     c = put(root, "test", "unknown", "20261114T010200Z_3", RILEY)
     m = matcher(hass)
     entry = types.SimpleNamespace(options={}, runtime_data=types.SimpleNamespace(matcher=m, trainer=object(), skills=object()))
@@ -265,22 +265,22 @@ async def test_label_or_delete_many_recordings_at_once(hass, monkeypatch):
         def send_error(self, i, code, text): self.err = (code, text)
 
     conn = Conn()
-    voice_panel.ws_clip_action(hass, conn, {"id": 1, "action": "assign", "person": "person.jordan",
+    voice_panel.ws_clip_action(hass, conn, {"id": 1, "action": "assign", "person": "person.alex",
                                             "clips": ["test~unknown~20261114T010000Z_1", "test~unknown~20261114T010100Z_2"]})
     for _ in range(200):
         if conn.out is not None or conn.err:
             break
         await asyncio.sleep(0.01)
     assert conn.err is None and not a.exists() and not b.exists()
-    assert (root / "test" / "jordan" / "20261114T010000Z_1.wav").exists() and (root / "test" / "jordan" / "20261114T010100Z_2.wav").exists()
+    assert (root / "test" / "alex" / "20261114T010000Z_1.wav").exists() and (root / "test" / "alex" / "20261114T010100Z_2.wav").exists()
     conn = Conn()
     voice_panel.ws_clip_action(hass, conn, {"id": 2, "action": "delete",
-                                            "clips": ["test~unknown~20261114T010200Z_3", "test~jordan~20261114T010000Z_1"]})
+                                            "clips": ["test~unknown~20261114T010200Z_3", "test~alex~20261114T010000Z_1"]})
     for _ in range(200):
         if conn.out is not None or conn.err:
             break
         await asyncio.sleep(0.01)
-    assert conn.err is None and not c.exists() and not (root / "test" / "jordan" / "20261114T010000Z_1.wav").exists()
+    assert conn.err is None and not c.exists() and not (root / "test" / "alex" / "20261114T010000Z_1.wav").exists()
 
 
 def test_skill_mixins_never_shadow_each_other():

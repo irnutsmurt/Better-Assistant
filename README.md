@@ -327,7 +327,7 @@ or turning voice training off, switches it back to the engine it had before.
 
 - **From the app:** open **Better Assistant** in the sidebar, then **Voice**. Press **Start**, then read each phrase on the screen out loud to your speaker; done ones
   are crossed out as you go. The speaker plays its listening chime and stays quiet otherwise.
-- **By voice:** say "train my voice", "learn my voice" or "train Jordan's voice" to a speaker.
+- **By voice:** say "train my voice", "learn my voice" or "train Alex's voice" to a speaker.
 
 With **Show the phrases on my phone** on (the default), the 8 phrases appear one by one in a
 notification from the Home Assistant app, with **Skip** and **Stop** buttons, and the speaker stays
@@ -354,7 +354,7 @@ once from this project's GitHub repository and checked against a checksum. Nothi
 - **Not sure means not sure:** a request that doesn't clearly match one person is treated as before
   (the signed-in user, or asking who you are). It's never used to unlock doors or turn off guest mode.
 - **"Who am I?"** (or "do you recognise my voice") answers with who voice match heard: "You sound like
-  Jordan.", "I'm not sure…" or "I don't recognise your voice."
+  Alex.", "I'm not sure…" or "I don't recognise your voice."
 - **Recordings tab:** what your speakers heard and who voice match thought it was, with **Play**,
   **That was…** (a person, or "Someone else / the TV") and **Delete**, one at a time or ticked together
   ("Select all shown" works with the filters: by person, not sure who, not labelled yet, training, someone

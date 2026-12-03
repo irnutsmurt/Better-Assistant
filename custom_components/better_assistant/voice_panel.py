@@ -193,7 +193,7 @@ async def ws_clip_action(hass: HomeAssistant, connection: websocket_api.ActiveCo
         if msg["action"] == "assign" and not person:
             return "Pick a person."
         problems = []
-        for cid in ids:                                 # one or many ("these were all Jordan")
+        for cid in ids:                                 # one or many ("these were all Alex")
             wav = vmf.clip_path(root, cid)
             if wav is None:
                 problems.append("That recording is gone.")

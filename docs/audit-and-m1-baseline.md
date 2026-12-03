@@ -4,7 +4,7 @@ Scope: the source audit asked for in the roadmap, plus M1 (Voice PE compatibilit
 Stable code audited at `main` 01e13a4. Security fixes are on the local branch `security-fixes` (e8088b5),
 not merged, not pushed, not released.
 
-## 1. Installed versions (read from the live house)
+## 1. Installed versions (read from the reference installation)
 
 | Part | Version / setting |
 |---|---|
@@ -13,7 +13,7 @@ not merged, not pushed, not released.
 | ESPHome Device Builder add-on | 2026.11.1 (builder only; the speaker runs stock 26.9.0) |
 | Better Assistant on the house | 0.2.7b2 (voice beta branch) |
 | Preferred pipeline | "Better Assistant", prefer local intents **on** |
-| Speech-to-text | `stt.example_whisper` → Whisper add-on 3.6.1, model `base.en`, beam auto, **initial prompt set** |
+| Speech-to-text | Whisper add-on 3.6.1, model `base.en`, beam auto, **initial prompt set** |
 | Conversation agent | `conversation.better_assistant` |
 | Text-to-speech | Home Assistant Cloud, en-GB HollieNeural (**cloud, not local**) |
 | Wake word (HA select) | both slots read `no_wake_word` (see 2.1) |
@@ -70,7 +70,7 @@ the speaker? Picking it again in the select should make HA show it correctly.
 | 2 | medium | Guest mode switch exposed to Assist, so "turn off Better Assistant guest mode" ended guest mode without the passphrase via HA's own agent. **Confirmed on this house** (`switch.better_assistant_guest_mode` should_expose=true) | Switch hidden from Assist while the guest passphrase is on (restored exactly when off) |
 | 2b | medium | In guest mode HA's built-in list commands could still read/add/remove Notes, Reminders, Messages | Lists hidden from Assist while guest mode is on |
 | 3 | medium | Lock/unlock/open/close said "Okay…" even when the service call raised (`skills._call` swallowed everything) | `_call` returns success; door paths report failure |
-| 5 | medium | Guest could have all household messages read out (and marked read); `for=person.jordan` matched `person.jordanna` | MessageRead guest-blocked; exact recipient match |
+| 5 | medium | Guest could have all household messages read out (and marked read); `for=person.alex` matched `person.alexander` | MessageRead guest-blocked; exact recipient match |
 | 6 | low-med | Guest could cast any camera, indoor too | CameraShow guest-blocked |
 | 7 | low | `skills.followup` was one shared attribute: a slow request could pick up another speaker's `continue_conversation` | Context variable: per request |
 | 8 | low | "What did you hear" history repeatable by guests | Guest-blocked |

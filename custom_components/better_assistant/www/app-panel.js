@@ -768,6 +768,10 @@ class BetterAssistantApp extends HTMLElement {
           ${this._switch('data-set="compound_commands"', s.compound_commands, dis)}</div>
         ${s.compound_commands ? `<div class="setting"><div class="main"><div class="name">Most things in one request</div></div>
           <select data-set="max_compound_parts" ${dis ? "disabled" : ""}>${parts}</select></div>` : ""}
+        <div class="setting"><div class="main"><div class="name">Reply to commands</div>
+          <div class="sub">How a simple command that worked is answered. Errors, questions back and answers are always said in full; opening or unlocking is always described.${s.assistant_first ? "" : " Commands Home Assistant answers itself keep its words unless Better Assistant hears everything first."}</div></div>
+          <select data-set="acknowledgement" ${dis ? "disabled" : ""}>${[["short", "Short: “Okay.”"], ["descriptive", "Descriptive: “Turning off the kitchen lights.”"], ["native", "Home Assistant's words"]]
+            .map(([v, l]) => `<option value="${v}" ${s.acknowledgement === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="setting"><div class="main"><div class="name">Better Assistant hears everything first (trial)</div>
           <div class="sub">Every request comes to Better Assistant, which hands Home Assistant's own commands to it. A ringing alarm and guest mode then cover everything you say. Commands for the speaker's own room get a short spoken reply instead of a chime. Turning this on switches off "Prefer handling commands locally" on Better Assistant's voice assistants; turning it off puts that back.</div></div>
           ${this._switch('data-set="assistant_first"', s.assistant_first, dis)}</div></div>

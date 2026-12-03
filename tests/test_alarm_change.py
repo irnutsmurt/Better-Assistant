@@ -92,7 +92,7 @@ def test_retime_keeps_the_alarms_day_and_half():
     ("set an alarm for 9.50", "AlarmSet"),
 ])
 def test_change_sentences(text, intent):
-    match = recognize(text, ["jordan"])
+    match = recognize(text, ["alex"])
     assert match and match.intent == intent
 
 

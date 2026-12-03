@@ -455,7 +455,7 @@
       },
       "voice_training": {
         "title": "Voice training (experimental)",
-        "description": "Records labelled voice clips for a later voice-match test. Nothing recognises voices yet, and nothing is recorded while this is off. Clips stay on this machine in {folder}. Only record people who agree to it.\n\nTo train, say \"train my voice\" or \"train Jordan's voice\" on a voice speaker and say 8 phrases to the speaker (shown on your phone, or read out). Recordings only work when the voice assistant's speech-to-text is Better Assistant speech-to-text (tick it below).\n\nSaved so far: {counts}.",
+        "description": "Records labelled voice clips for a later voice-match test. Nothing recognises voices yet, and nothing is recorded while this is off. Clips stay on this machine in {folder}. Only record people who agree to it.\n\nTo train, say \"train my voice\" or \"train Alex's voice\" on a voice speaker and say 8 phrases to the speaker (shown on your phone, or read out). Recordings only work when the voice assistant's speech-to-text is Better Assistant speech-to-text (tick it below).\n\nSaved so far: {counts}.",
         "data": {
           "voice_training": "Turn on voice training",
           "voice_stt_engine": "Speech-to-text engine to pass audio to",

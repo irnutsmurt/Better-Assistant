@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 
 from homeassistant.components.http import StaticPathConfig
 
-from .const import (ALARM_URL, DOMAIN, HISTORY_SIZE, OPT_ALARM_MUSIC, OPT_ASSISTANT_FIRST, OPT_DIAG_TEXT, OPT_DIAGNOSTICS, OPT_SNOOZE,
+from .const import (ALARM_URL, DOMAIN, HISTORY_SIZE, OPT_ACK, OPT_ALARM_MUSIC, OPT_ASSISTANT_FIRST, OPT_DIAG_TEXT, OPT_DIAGNOSTICS, OPT_SNOOZE,
                     OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_VM_ENABLED, OPT_VOICE_PENDING, OPT_VT_ENABLED)
 from .autodetect import AutoDetect
 from .store import BetterAssistantStore
@@ -141,7 +141,7 @@ def _configure_diag(entry: BetterAssistantConfigEntry) -> None:
 async def _async_update_listener(hass: HomeAssistant, entry: BetterAssistantConfigEntry) -> None:
     """Reload on option changes, except the ones read live (so a ringing alarm survives)."""
     live = (OPT_SNOOZE, OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_ALARM_MUSIC, OPT_DIAGNOSTICS, OPT_DIAG_TEXT,
-            OPT_ASSISTANT_FIRST)
+            OPT_ASSISTANT_FIRST, OPT_ACK)
     _configure_diag(entry)
     if entry.options.get(OPT_ASSISTANT_FIRST) != entry.runtime_data.options.get(OPT_ASSISTANT_FIRST):
         from .routing import async_apply_routing  # noqa: PLC0415

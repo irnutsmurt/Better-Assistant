@@ -237,9 +237,16 @@ async def async_full(hass: HomeAssistant, user_input: conversation.ConversationI
 async def async_run(hass: HomeAssistant, found: Found, user_input: conversation.ConversationInput,
                     chat_log: conversation.ChatLog) -> str | None:
     """Run what async_check found. Speech, or None if Home Assistant didn't do it after all."""
+    speech, _response = await async_run_response(hass, found, user_input, chat_log)
+    return speech
+
+
+async def async_run_response(hass: HomeAssistant, found: Found, user_input: conversation.ConversationInput,
+                             chat_log: conversation.ChatLog) -> tuple[str | None, intent.IntentResponse | None]:
+    """async_run, also returning Home Assistant's response (None for a sentence trigger)."""
     if found.kind == TRIGGER:
-        return await _call(conversation.async_handle_sentence_triggers, hass, user_input, chat_log)
+        return await _call(conversation.async_handle_sentence_triggers, hass, user_input, chat_log), None
     response = await _call(conversation.async_handle_intents, hass, user_input, chat_log)
     if response is None or response.response_type == intent.IntentResponseType.ERROR:
-        return None
-    return (response.speech or {}).get("plain", {}).get("speech", "") or "Done."
+        return None, None
+    return (response.speech or {}).get("plain", {}).get("speech", "") or "Done.", response

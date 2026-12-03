@@ -70,6 +70,10 @@ _LOGGER = logging.getLogger(__name__)
 # Whether this request asked the speaker to keep listening. A context variable, not an attribute, so two
 # speakers talking at once can't hand each other their follow-up.
 _FOLLOWUP: contextvars.ContextVar[bool] = contextvars.ContextVar("better_assistant_followup", default=False)
+# This request's own device calls (did each go through?) and the intent of ours that handled it: a successful
+# device command is acknowledged in the chosen style ("Okay.").
+ACTS: contextvars.ContextVar[list[bool] | None] = contextvars.ContextVar("better_assistant_acts", default=None)
+HANDLED: contextvars.ContextVar[str | None] = contextvars.ContextVar("better_assistant_handled", default=None)
 
 STOP_SERVICES = {"media_stop", "media_pause", "turn_off", "volume_mute", "clear_playlist"}
 HOW_TO_ADD_ZONE = ("I don't know a place called {place}. Add it as a zone in Settings, Areas, labels and "
@@ -243,9 +247,16 @@ class Skills(HouseSkills, SecuritySkills):
         except Exception:  # noqa: BLE001 - a missing speaker or phone must not stop the rest
             _LOGGER.warning("Could not call %s.%s", domain, service, exc_info=True)
             note_call(domain, service, data, False)
+            self._acted(domain, False)
             return False
         note_call(domain, service, data, True)
+        self._acted(domain, True)
         return True
+
+    @staticmethod
+    def _acted(domain: str, ok: bool) -> None:
+        if domain not in ("notify", "tts", "assist_satellite") and (acts := ACTS.get()) is not None:
+            acts.append(ok)
 
     async def announce(self, satellites: list[str], message: str) -> None:
         await asyncio.gather(*(self._call("assist_satellite", "announce",
@@ -278,6 +289,7 @@ class Skills(HouseSkills, SecuritySkills):
 
     async def async_handle(self, match: Match, text: str, user_input: conversation.ConversationInput) -> str:
         note(intent=match.intent)
+        HANDLED.set(match.intent)
         if match.intent in TIMER_INTENTS:
             return await self._builtin_timer(match, text, user_input)
         if self.guest_blocks(match.intent):

@@ -27,7 +27,7 @@ from .const import (
     CONF_API_KEY, DEFAULTS, DOMAIN, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, OPT_ALARM_MUSIC, OPT_ALARM_SPEAKER,
     OPT_COMPOUND, OPT_FEATURES, OPT_MAX_PARTS, OPT_MONTHLY_CAP, OPT_QUESTION_GUARD, OPT_SNOOZE,
     OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_SPEAK_SOURCE, OPT_VM_ENABLED, OPT_VT_ENABLED, OPT_VT_PHONE,
-    OPT_WEB_SEARCH, OPT_DIAGNOSTICS, OPT_DIAG_TEXT, OPT_ASSISTANT_FIRST, OPT_SECURITY,
+    OPT_WEB_SEARCH, OPT_DIAGNOSTICS, OPT_DIAG_TEXT, OPT_ASSISTANT_FIRST, OPT_SECURITY, OPT_ACK,
 )
 
 PANEL_PATH = "better-assistant"
@@ -251,6 +251,7 @@ def app_view(hass: HomeAssistant, user) -> dict[str, Any]:
             OPT_QUESTION_GUARD: bool(_opt(entry, OPT_QUESTION_GUARD)), OPT_COMPOUND: bool(_opt(entry, OPT_COMPOUND)),
             OPT_MAX_PARTS: int(_opt(entry, OPT_MAX_PARTS)), "has_key": has_key,
             OPT_ASSISTANT_FIRST: bool(_opt(entry, OPT_ASSISTANT_FIRST)),
+            OPT_ACK: _opt(entry, OPT_ACK),
             "guest": {"on": skills.guest_on(), "protected": skills.guest_protected(),
                       "has_passphrase": bool(skills.security().get("passphrase"))},
         },
@@ -401,6 +402,7 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional(OPT_DIAGNOSTICS): bool,
     vol.Optional(OPT_DIAG_TEXT): bool,
     vol.Optional(OPT_ASSISTANT_FIRST): bool,
+    vol.Optional(OPT_ACK): vol.In(["short", "descriptive", "native"]),
     vol.Optional("guest_mode"): bool,                         # the mode itself (administrators: always allowed)
     vol.Optional("guest_protection"): bool,                   # ending guest mode needs passphrase or administrator
 })

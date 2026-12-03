@@ -104,3 +104,24 @@ async def test_switch_only_for_administrators_while_protected(h):
     sw.async_set_context(Context(user_id=admin.id))
     await sw.async_turn_off()
     assert not h.skills.guest_on()
+
+
+async def test_diagnostics_export_never_holds_the_passphrase(tmp_path):
+    """Words kept on purpose, assistant first: a one-shot passphrase, a wrong one and a spoken answer to
+    "What's the passphrase?" never reach the rows that "Save as a file" exports."""
+    import json
+
+    from custom_components.better_assistant.voice_diag import VoiceDiagnostics
+    h = await _house(tmp_path, {"passphrase": "blue kettle sings"})
+    diag = VoiceDiagnostics(h.hass)
+    diag.configure(True, True)
+    h.entry.runtime_data.diag = diag
+    try:
+        await pipeline_say(h, "turn off guest mode, passphrase blue kettle wrong", ARCH_B)
+        await pipeline_say(h, "turn off guest mode", ARCH_B, satellite_id="assist_satellite.kitchen")
+        await pipeline_say(h, "blue kettle sings", ARCH_B, satellite_id="assist_satellite.kitchen")
+        exported = json.dumps(diag.rows()).lower()
+        assert "kettle" not in exported and not h.skills.guest_on()
+    finally:
+        diag.stop()
+        await stop(h)
