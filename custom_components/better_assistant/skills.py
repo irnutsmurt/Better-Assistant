@@ -889,6 +889,16 @@ class Skills(HouseSkills, SecuritySkills):
         n = self.snooze_default()
         return f"Snooze is {n} minute{'s' if n != 1 else ''}."
 
+    def ringing_applies(self, text: str, user_input) -> bool:
+        """Whether ringing_reply would answer this, without acting: an alarm rings on this speaker, or one
+        it just stopped can still be snoozed."""
+        if not (getattr(user_input, "satellite_id", None) or user_input.device_id):
+            return False
+        if self._ringing_for(user_input):
+            return True
+        return bool(self._just_stopped_for(self.satellite_for(user_input))
+                    and re.search(r"\bsnooze|\bmore minutes?\b", text, re.I))
+
     async def ringing_reply(self, text: str, user_input) -> str | None:
         """While an alarm rings on the speaker being talked to, whatever is said stops it ("stop alarm",
         "okay I'm up", or words the speech-to-text got wrong over the noise), except a snooze."""

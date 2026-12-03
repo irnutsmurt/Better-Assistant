@@ -354,5 +354,10 @@ async def async_apply(hass: HomeAssistant, entry_id: str, stt: str | None, tts: 
         report.manual.append(f"Create a voice assistant in Settings > Voice assistants with Better Assistant "
                              f"as the conversation agent ({err})")
         return
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is not None and getattr(entry, "runtime_data", None) is not None:
+        from .routing import async_apply_routing  # noqa: PLC0415 - "hear everything first" covers it too
+
+        await async_apply_routing(hass, entry)
     if option and chosen:
         await async_point_speakers(hass, chosen, option, report)

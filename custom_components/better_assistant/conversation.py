@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import BetterAssistantConfigEntry, native
 from .const import (
     CONF_API_KEY,
+    OPT_ASSISTANT_FIRST,
     DEFAULTS,
     OPT_COMPOUND,
     OPT_COUNTRY,
@@ -32,9 +33,10 @@ from .const import (
 )
 from .core import search
 from .core.extras import fun_answer, is_what_did_you_hear, time_in_place
-from .core.guards import is_question, looks_like_command, plan_compound
+from .core.guards import command_shaped, is_question, looks_like_command, plan_compound
 from .core.normalize import tidy
 from .core.router import local_answer
+from .core.safety import is_sensitive
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
 from .voice_diag import note
@@ -54,6 +56,15 @@ COMPOUND_SKILLS = frozenset({
     "NightOff", "NightOn", "NoteAdd", "ReminderAdd", "RoomOff", "RoomOn", "StopwatchStart", "StopwatchStop",
     "TvApp", "TvSource",
 })
+# Home Assistant's own intents that guest mode refuses, like ours for notes and lists.
+NATIVE_GUEST_BLOCKED = frozenset({"HassListAddItem", "HassListCompleteItem", "HassListRemoveItem",
+                                  "HassShoppingListAddItem", "HassShoppingListCompleteItem"})
+# Asking about a sensitive device is fine; only acting on one is refused for near-miss names.
+NATIVE_QUERIES = frozenset({"HassGetState", "HassClimateGetTemperature", "HassGetWeather", "HassTimerStatus",
+                            "HassGetCurrentDate", "HassGetCurrentTime"})
+# Home Assistant errors worth repeating: it understood the request but the device or room didn't fit.
+USEFUL_NATIVE_ERRORS = frozenset({intent.IntentResponseErrorCode.NO_VALID_TARGETS,
+                                  intent.IntentResponseErrorCode.FAILED_TO_HANDLE})
 FAILURES = {
     "cap": "I've used up this month's searches, so I can't look that up until next month.",
     "empty": "I couldn't find a clear answer to that.",
@@ -163,12 +174,97 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return res["answer"]
         return FAILURES.get(res.get("reason"), "Sorry, I couldn't reach Brave Search right now.")
 
+    def _guest_on(self) -> bool:
+        """Guest mode; True if it can't be read, so what it guards stays refused."""
+        try:
+            skills = self._entry.runtime_data.skills
+            return bool(skills and skills.guest_on())
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("Couldn't read guest mode; treating it as on", exc_info=True)
+            return True
+
+    def _veto(self, intent_name: str) -> bool:
+        """Home Assistant intents this agent refuses to hand over: the guest-mode ones, while it's on."""
+        return intent_name in NATIVE_GUEST_BLOCKED and self._guest_on()
+
+    def _protected(self) -> list[str]:
+        try:
+            return self._entry.runtime_data.skills.protected_doors()
+        except Exception:  # noqa: BLE001
+            return []
+
+    async def _native_loose(self, user_input: conversation.ConversationInput,
+                            chat_log: conversation.ChatLog) -> tuple[tuple | None, native.Understood | None]:
+        """Home Assistant's gazetteer matcher: near-miss names and lists it understands. Read first, without
+        acting; guest mode and sensitive devices are checked; only then does Home Assistant's agent do it.
+        ((reply, is_error) or None, what the matcher read or None)."""
+        try:
+            seen = await native.async_understand(self.hass, user_input, chat_log.conversation_id)
+        except native.Unavailable:
+            _LOGGER.debug("Gazetteer matcher unavailable; skipping it", exc_info=True)
+            return None, None
+        if not seen.accepted or not seen.frames:
+            return None, seen
+        if self._guest_on() and any(name in NATIVE_GUEST_BLOCKED for name, _ in seen.frames):
+            note(path="native_loose")
+            return (GUEST_REPLY, False), seen
+        protected = self._protected()
+        for name, entities in seen.frames:
+            if name in NATIVE_QUERIES:
+                continue                                     # asking about a lock is fine
+            for eid in entities:
+                state = self.hass.states.get(eid)
+                if is_sensitive(eid, state.attributes.get("device_class") if state else None, protected):
+                    note(path="refused", intent=name)
+                    label = seen.names.get(eid) or (state.name if state else eid)
+                    return (f"To be safe, I didn't touch the {label}. Doors, locks and alarms need a plain "
+                            f"request with their exact name.", True), seen
+        response = await native.async_full(self.hass, user_input, chat_log.conversation_id)
+        if response is None or response.response_type == intent.IntentResponseType.ERROR:
+            return None, seen                                # its exact-wording matcher answered first, with an error
+        note(path="native_loose", intent=seen.frames[0][0])
+        return (response, False), seen
+
+    async def _explain(self, text: str, user_input: conversation.ConversationInput, chat_log: conversation.ChatLog,
+                       delegated: native.Delegated | None, seen: native.Understood | None) -> tuple | None:
+        """Home Assistant's own reason when it understood the request but couldn't pick the device ("there are
+        multiple devices called Lamp", "Network rack is not exposed" is not one: that wasn't understood), or
+        when its matcher found it ambiguous. None when it has nothing useful to add."""
+        if delegated is None:                                # native first: the pipeline tried already
+            delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
+            if delegated.vetoed:
+                return GUEST_REPLY, False
+            if delegated.response is not None:               # "prefer handling commands locally" is off
+                note(path="native", intent=delegated.recognized)
+                return delegated.response, False
+        if delegated.declined_match:
+            response = await native.async_full(self.hass, user_input, chat_log.conversation_id)
+            if response is not None and response.response_type == intent.IntentResponseType.ERROR and \
+                    response.error_code in USEFUL_NATIVE_ERRORS:
+                note(path="explained", intent=delegated.recognized)
+                return response, True
+        if seen and seen.rejection == "ambiguous" and seen.response and not is_question(text):
+            note(path="explained")
+            return seen.response, True
+        return None
+
     async def _respond(self, text: str, user_input: conversation.ConversationInput,
-                       chat_log: conversation.ChatLog) -> tuple[str, bool]:
-        """(speech, is_error)."""
+                       chat_log: conversation.ChatLog) -> tuple[str | intent.IntentResponse, bool]:
+        """(speech, is_error), or Home Assistant's own response when it handled or explained the sentence.
+
+        Assistant first, nothing is handed to Home Assistant once this agent has acted, a passphrase may be
+        involved, or guest mode can't be read for an intent it guards. Reading whether an alarm rings is
+        allowed to fail (the alarm then rings on, as with native first); everything that acts is not retried."""
         heard = self._entry.runtime_data.heard
         skills = self._entry.runtime_data.skills
-        ringing = await skills.ringing_reply(text, user_input) if skills else None
+        first = self._opt(OPT_ASSISTANT_FIRST)
+        if first:
+            try:
+                ringing_here = bool(skills and skills.ringing_applies(text, user_input))
+            except Exception:  # noqa: BLE001 - a fault here mustn't stop Home Assistant's commands
+                _LOGGER.exception("Couldn't check for a ringing alarm")
+                ringing_here = False
+        ringing = await skills.ringing_reply(text, user_input) if skills and (not first or ringing_here) else None
         if ringing:                                          # an alarm is going off on this speaker
             note(path="ringing")
             return ringing, False
@@ -184,6 +280,15 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         if phrase is not None:
             note(secret=True)
         heard.append(f"{command}, passphrase (not repeated)" if phrase is not None else text)
+        delegated = None
+        if first and phrase is None:                        # a one-shot passphrase is never handed over
+            delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
+            if delegated.vetoed:
+                note(path="native", intent=delegated.vetoed)
+                return GUEST_REPLY, False
+            if delegated.response is not None:
+                note(path="native", intent=delegated.recognized)
+                return delegated.response, False
         match = skills.recognize(text) if skills else None
         if match:                                            # the integration's own sentences
             note(path="sentence")
@@ -208,6 +313,13 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             if speech is not None:
                 note(path="tidied")
                 return speech, False
+        if phrase is None:
+            loose, seen = await self._native_loose(user_input, chat_log) if command_shaped(text) else (None, None)
+            if loose:
+                return loose
+            explained = await self._explain(text, user_input, chat_log, delegated, seen)
+            if explained:
+                return explained
         loose = skills.recognize_loosely(text) if skills else None
         if loose:                                            # broken grammar: "for tomorrow alarm delete"
             note(path="keywords")
@@ -244,12 +356,18 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             if not text:
                 note(path="empty")
             speech, is_error = await self._respond(text, user_input, chat_log) if text else (DIDNT_CATCH, True)
-        if is_error:
+        if isinstance(speech, intent.IntentResponse):       # Home Assistant's own, kept whole
+            response = speech
+            speech = response.speech.get("plain", {}).get("speech", "")
+            is_error = response.response_type == intent.IntentResponseType.ERROR
+        elif is_error:
             response.async_set_error(intent.IntentResponseErrorCode.NO_INTENT_MATCH, speech)
         else:
             response.async_set_speech(speech)
-        chat_log.async_add_assistant_content_without_tools(
-            conversation.AssistantContent(agent_id=self.entity_id, content=speech))
+        last = chat_log.content[-1] if chat_log.content else None
+        if not (last and last.role == "assistant" and last.content == speech):   # Home Assistant's agent may have
+            chat_log.async_add_assistant_content_without_tools(                  # logged this answer already
+                conversation.AssistantContent(agent_id=self.entity_id, content=speech))
         follow_up = bool(skills and skills.followup)
         if diag:
             diag.finish(token, heard=text, said=speech, is_error=is_error, follow_up=follow_up,

@@ -51,12 +51,15 @@ async def test_protected_door_cant_ride_along(h):
 
 
 async def test_check_unavailable_runs_nothing(h, monkeypatch):
-    """The old dry run fell back to "just try them" when Home Assistant's internals moved. Now: nothing runs."""
+    """The old dry run fell back to "just try them" when Home Assistant's internals moved. Now: nothing runs.
+    (Both private reads moved: the sentence-trigger check and the gazetteer matcher.)"""
     from homeassistant.components.conversation.default_agent import DefaultAgent
 
     async def moved(self, user_input):
         raise AttributeError("async_recognize_sentence_trigger moved")
     monkeypatch.setattr(DefaultAgent, "async_recognize_sentence_trigger", moved)
+    from homeassistant.components.conversation.agent_manager import get_agent_manager
+    monkeypatch.setattr(get_agent_manager(h.hass).default_agent, "_gazetteer", None)
     await converse(h, "turn on the kitchen lights and the hallway light")
     assert h.calls == []
 

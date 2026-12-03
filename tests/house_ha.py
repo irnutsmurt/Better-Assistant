@@ -95,3 +95,44 @@ async def converse(h, text, agent_id=AGENT, device_id=None, satellite_id=None, c
 async def stop(h):
     h.skills.async_stop()
     await h.hass.async_stop(force=True)
+
+
+ARCH_A = "native_first"       # today: pipeline "prefer handling commands locally" on, this agent gets leftovers
+ARCH_B = "assistant_first"    # every sentence to this agent, which hands Home Assistant's commands back to it
+
+
+def set_arch(h, arch):
+    h.entry.options["assistant_first"] = arch == ARCH_B
+
+
+async def pipeline_say(h, text, arch, satellite_id=None, device_id=None, conversation_id=None):
+    """Text through a real Assist pipeline (intent stage only). The intent-end event's data, plus 'ms'."""
+    import time
+
+    from homeassistant.components.assist_pipeline import PipelineStage
+    from homeassistant.components.assist_pipeline.models import Pipeline, PipelineEventType
+    from homeassistant.components.assist_pipeline.run import PipelineInput, PipelineRun
+    from homeassistant.helpers import chat_session
+
+    set_arch(h, arch)
+    pipeline = Pipeline(conversation_engine=AGENT, conversation_language="en", language="en", name=arch,
+                        stt_engine=None, stt_language=None, tts_engine=None, tts_language=None, tts_voice=None,
+                        wake_word_entity=None, wake_word_id=None, prefer_local_intents=arch == ARCH_A)
+    events = []
+    run = PipelineRun(h.hass, context=Context(), pipeline=pipeline, start_stage=PipelineStage.INTENT,
+                      end_stage=PipelineStage.INTENT, event_callback=events.append)
+    start = time.perf_counter()
+    with chat_session.async_get_chat_session(h.hass, conversation_id, context=Context()) as session:
+        await PipelineInput(run=run, session=session, intent_input=text, satellite_id=satellite_id,
+                            device_id=device_id).execute(validate=True)
+    ms = (time.perf_counter() - start) * 1000
+    end = next((e.data for e in events if e.type == PipelineEventType.INTENT_END), None)
+    error = next((e.data for e in events if e.type == PipelineEventType.ERROR), None)
+    out = dict(end or {"error": error})
+    response = (out.get("intent_output") or {}).get("response") or {}
+    out["speech"] = response.get("speech", {}).get("plain", {}).get("speech", "")
+    out["error_code"] = (response.get("data") or {}).get("code")
+    out["conversation_id"] = (out.get("intent_output") or {}).get("conversation_id")
+    out["continue"] = (out.get("intent_output") or {}).get("continue_conversation")
+    out["ms"] = ms
+    return out
