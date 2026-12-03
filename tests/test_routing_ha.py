@@ -154,9 +154,130 @@ async def test_two_speakers_at_once_keep_their_own_answers(h, arch):
     assert not one["continue"] and not two["continue"]
 
 
-async def test_a_fault_of_ours_doesnt_take_native_commands_down(h):
-    async def broken(text, user_input):
+async def test_a_fault_reading_the_alarm_doesnt_take_native_commands_down(h):
+    def broken(text, user_input):
         raise RuntimeError("bug")
-    h.skills.ringing_reply = broken
+    h.skills.ringing_applies = broken
     out = await pipeline_say(h, "turn on the hallway light", ARCH_B)
     assert out["speech"] == "Turned on the light" and h.calls
+
+
+async def test_nothing_is_handed_over_after_we_acted(h):
+    """An alarm handler that acted and then failed: Home Assistant must not get the sentence as well."""
+    acted = []
+    h.skills.ringing_applies = lambda text, ui: True
+
+    async def stops_then_fails(text, ui):
+        acted.append("alarm stopped")
+        raise RuntimeError("bug after acting")
+    h.skills.ringing_reply = stops_then_fails
+    out = await pipeline_say(h, "turn on the hallway light", ARCH_B, satellite_id=SAT)
+    assert acted and h.calls == [] and out.get("error")
+
+
+async def test_unreadable_pending_passphrase_hands_nothing_over(h):
+    def broken(user_input):
+        raise RuntimeError("bug")
+    h.skills.has_pending = broken
+    out = await pipeline_say(h, "turn on the hallway light", ARCH_B)
+    assert h.calls == [] and out.get("error")
+
+
+async def test_unreadable_guest_mode_refuses_guarded_native_commands(h):
+    added = await _shopping_list(h)
+
+    def broken():
+        raise RuntimeError("bug")
+    h.skills.guest_on = broken
+    out = await pipeline_say(h, "add milk to the groceries list", ARCH_B)
+    assert added == [] and out["speech"] == "Sorry, that isn't available while guest mode is on."
+
+
+@BOTH
+async def test_misheard_name_reaches_home_assistants_own_matcher(h, arch):
+    out = await pipeline_say(h, "switch off the kichen lights", arch)
+    assert [c[2] for c in h.calls] == [["light.kitchen_ceiling"], ["light.kitchen_under_cabinet"]], out
+
+
+@BOTH
+@pytest.mark.parametrize("text", ["unlock the frunt door", "open the garge door", "could you open the gerage door"])
+async def test_near_miss_never_acts_on_doors_and_locks(h, arch, text):
+    """Even exposed to Assist with no passphrase, a near-miss reading of a door or lock does nothing."""
+    from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+    for eid in ("lock.front_door", "cover.garage_door"):
+        async_expose_entity(h.hass, "conversation", eid, True)
+    await pipeline_say(h, text, arch)
+    assert not [c for c in h.calls if c[1] in ("unlock", "open_cover", "turn_on", "turn_off")]
+
+
+@BOTH
+async def test_home_assistants_ambiguity_answer_is_kept(h, arch):
+    out = await pipeline_say(h, "turn off the lamp", arch)
+    assert out["speech"] == "Sorry, there are multiple devices called Lamp" and h.calls == []
+
+
+@BOTH
+@pytest.mark.parametrize("text", ["what is a kitchen island", "what's the difference between a cat and a dog"])
+async def test_questions_dont_get_device_errors(h, arch, text):
+    out = await pipeline_say(h, text, arch)
+    assert "device called" not in out["speech"] and "Kitchen area" not in out["speech"]
+
+
+async def test_switch_turns_prefer_local_off_and_puts_it_back(h):
+    """The one switch keeps Better Assistant's own voice assistants in step, and restores exactly."""
+    from homeassistant.components import assist_pipeline
+    from homeassistant.components.assist_pipeline import pipeline as ap
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.better_assistant.routing import async_apply_routing
+
+    agent = er.async_get(h.hass).async_get_or_create("conversation", "better_assistant", "x").entity_id
+    store = h.hass.data[ap.KEY_ASSIST_PIPELINE].pipeline_store
+    base = {"conversation_language": "en", "language": "en", "stt_engine": None, "stt_language": None,
+            "tts_engine": None, "tts_language": None, "tts_voice": None, "wake_word_entity": None,
+            "wake_word_id": None}
+    ours = await store.async_create_item({**base, "name": "Ours", "conversation_engine": agent,
+                                          "prefer_local_intents": True})
+    other = await store.async_create_item({**base, "name": "Other", "conversation_engine": "conversation.home_assistant",
+                                           "prefer_local_intents": True})
+
+    def prefer(p):
+        return assist_pipeline.async_get_pipeline(h.hass, p.id).prefer_local_intents
+    h.entry.options["assistant_first"] = True
+    await async_apply_routing(h.hass, h.entry)
+    assert prefer(ours) is False and prefer(other) is True
+    await async_apply_routing(h.hass, h.entry)                   # idempotent
+    h.entry.options["assistant_first"] = False
+    await async_apply_routing(h.hass, h.entry)
+    assert prefer(ours) is True and h.entry.runtime_data.store.data["routing_saved"] == {}
+
+
+async def test_switch_during_voice_training_goes_through_what_training_puts_back(h):
+    from homeassistant.components.assist_pipeline import pipeline as ap
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.better_assistant.routing import async_apply_routing
+
+    agent = er.async_get(h.hass).async_get_or_create("conversation", "better_assistant", "x").entity_id
+    store = h.hass.data[ap.KEY_ASSIST_PIPELINE].pipeline_store
+    p = await store.async_create_item({"conversation_language": "en", "language": "en", "stt_engine": None,
+                                       "stt_language": None, "tts_engine": None, "tts_language": None,
+                                       "tts_voice": None, "wake_word_entity": None, "wake_word_id": None,
+                                       "name": "Ours", "conversation_engine": agent,
+                                       "prefer_local_intents": False})
+    h.entry.runtime_data.store.data["vt_borrowed"][p.id] = ["stt.x", True]     # training has it, real value on
+    h.entry.options["assistant_first"] = True
+    await async_apply_routing(h.hass, h.entry)
+    assert h.entry.runtime_data.store.data["vt_borrowed"][p.id][1] is False
+    h.entry.options["assistant_first"] = False
+    await async_apply_routing(h.hass, h.entry)
+    assert h.entry.runtime_data.store.data["vt_borrowed"][p.id][1] is True
+
+
+@BOTH
+@pytest.mark.parametrize("text", ["why did the kitchen lights turn off", "did you turn off the tv",
+                                  "don't turn off the kitchen lights", "should i turn off the kitchen lights"])
+async def test_not_a_request_never_acts(h, arch, text):
+    """Home Assistant's gazetteer would act on these; Better Assistant doesn't offer them to it."""
+    await pipeline_say(h, text, arch)
+    assert h.calls == []

@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 
 from homeassistant.components.http import StaticPathConfig
 
-from .const import (ALARM_URL, DOMAIN, HISTORY_SIZE, OPT_ALARM_MUSIC, OPT_DIAG_TEXT, OPT_DIAGNOSTICS, OPT_SNOOZE,
+from .const import (ALARM_URL, DOMAIN, HISTORY_SIZE, OPT_ALARM_MUSIC, OPT_ASSISTANT_FIRST, OPT_DIAG_TEXT, OPT_DIAGNOSTICS, OPT_SNOOZE,
                     OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_VM_ENABLED, OPT_VOICE_PENDING, OPT_VT_ENABLED)
 from .autodetect import AutoDetect
 from .store import BetterAssistantStore
@@ -82,6 +82,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BetterAssistantConfigEnt
     entry.async_on_unload(auto.async_stop)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    from .routing import async_apply_routing  # noqa: PLC0415 - needs our conversation entity
+
+    entry.async_create_background_task(hass, async_apply_routing(hass, entry), f"{DOMAIN}_routing")
     if entry.options.get(OPT_VT_ENABLED) or store.data.get("vm_covered"):
         from .voice_training import async_cover_pipelines  # noqa: PLC0415 - voice match hears every assistant
 
@@ -137,8 +140,13 @@ def _configure_diag(entry: BetterAssistantConfigEntry) -> None:
 
 async def _async_update_listener(hass: HomeAssistant, entry: BetterAssistantConfigEntry) -> None:
     """Reload on option changes, except the ones read live (so a ringing alarm survives)."""
-    live = (OPT_SNOOZE, OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_ALARM_MUSIC, OPT_DIAGNOSTICS, OPT_DIAG_TEXT)
+    live = (OPT_SNOOZE, OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_ALARM_MUSIC, OPT_DIAGNOSTICS, OPT_DIAG_TEXT,
+            OPT_ASSISTANT_FIRST)
     _configure_diag(entry)
+    if entry.options.get(OPT_ASSISTANT_FIRST) != entry.runtime_data.options.get(OPT_ASSISTANT_FIRST):
+        from .routing import async_apply_routing  # noqa: PLC0415
+
+        await async_apply_routing(hass, entry)
     old = {k: v for k, v in entry.runtime_data.options.items() if k not in live}
     new = {k: v for k, v in entry.options.items() if k not in live}
     entry.runtime_data.options = dict(entry.options)

@@ -79,6 +79,22 @@ contain a real definition.
 
 Or let **Voice setup** (below) do all of this for you.
 
+### Trial: Better Assistant hears everything first (beta, off by default)
+
+In the app, **Settings > Understanding > Better Assistant hears everything first**. Every sentence then
+comes to Better Assistant, which hands Home Assistant's own commands straight back to it through the same
+public function the pipeline uses, so timers, rooms, floors and exposure work exactly as before. What changes:
+
+- a ringing alarm stops on whatever is said to that speaker, even a sentence Home Assistant knows;
+- guest mode also covers Home Assistant's own to-do list commands;
+- a passphrase said in one go ("open the garage door, passphrase …") isn't handed to Home Assistant's
+  command matcher (Home Assistant's own voice debug history still records what speech-to-text heard);
+- commands for the speaker's own room get a short spoken reply instead of Home Assistant's chime.
+
+The switch turns **Prefer handling commands locally** off on Better Assistant's voice assistants, and
+turning it off puts back what was there. Your own sentence-trigger automations ("when I say …") still run
+before any agent either way. See `docs/m2-routing.md`.
+
 ## Voice setup (optional)
 
 After the API key step, Better Assistant offers **Set it up for me** (or **Skip**). You can run it
@@ -266,6 +282,16 @@ answers "what did you hear?" or "what did I say?" with the most recent one. With
 commands locally" on, sentences Home Assistant handled itself never reach the agent, so this reflects
 only text the agent saw. (Home Assistant's pipeline run history is internal and not a stable API for
 custom integrations, so it isn't used.)
+
+### Near-miss names and lists, from Home Assistant itself
+
+Home Assistant 2026.11's own matcher understands misheard names ("switch off the kichen lights") and lists
+("turn on the kitchen lights and the hallway light"), but only when its own agent answers by itself.
+Better Assistant asks it what it would do first, without doing it, and then lets it act, except:
+near-miss readings of **locks, doors, garage doors, gates, alarm panels, valves and sirens** are refused
+("To be safe, I didn't touch the Front door…"), and guest mode is applied first. When Home Assistant
+understood a command but couldn't pick the device ("there are multiple devices called Lamp"), its answer is
+used instead of "Sorry, I didn't catch that."
 
 ## Voice diagnostics (off by default)
 

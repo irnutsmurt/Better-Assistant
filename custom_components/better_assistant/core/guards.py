@@ -67,3 +67,22 @@ def plan_compound(text: str, home_names: Iterable[str], max_parts: int = 4) -> l
             part = f"{verb} {part}"
         plan.append(part)
     return plan
+
+
+# Home Assistant 2026.11's gazetteer matcher acts on any sentence it can read as an action: "why did the
+# kitchen lights turn off", "did you turn off the TV" and "don't turn off the kitchen lights" all turn
+# things off. It is only offered sentences shaped like a request.
+_FILLER = re.compile(r"^((please|hey|so|um|uh|okay|ok|and|now|just|go ahead and)\s+)+", re.I)
+_POLITE = re.compile(r"^(can|could|would|will) you\s+(please\s+)?", re.I)
+_NOT_A_REQUEST = re.compile(
+    r"^(what|what's|whats|why|how|how's|who|who's|when|where|which|did|does|do|is|are|was|were|should|shall|"
+    r"has|have|had|am|i|i'm|we|you|it|it's|they|if|remind|tell|ask)\b", re.I)
+_NEGATION = re.compile(r"\b(don'?t|do not|doesn'?t|didn'?t|never|not|no longer|stop (?:turning|switching))\b", re.I)
+
+
+def command_shaped(text: str) -> bool:
+    """A request to do something now: "switch off the kichen lights", "could you turn the fan on".
+    Not a question about it, a negation, or a sentence about something else."""
+    t = _FILLER.sub("", text.strip().lower().strip(" .!?"))
+    t = _POLITE.sub("", t)
+    return bool(t) and not _NOT_A_REQUEST.match(t) and not _NEGATION.search(t)

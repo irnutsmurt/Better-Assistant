@@ -7,3 +7,15 @@ def test_house_state_questions_never_go_to_the_web():
         assert looks_like_command(q, []), q
     for q in ("how far away is the moon", "why do cats purr", "who won the world series in 1998"):
         assert not looks_like_command(q, []), q
+
+
+def test_command_shaped():
+    from core.guards import command_shaped
+    for text in ("switch off the kichen lights", "could you turn the fan on please", "um please turn on the hallway light",
+                 "go ahead and turn off the kitchen lights", "kitchen lights off", "can you shut off the lights"):
+        assert command_shaped(text), text
+    for text in ("why did the kitchen lights turn off", "did you turn off the tv", "don't turn off the kitchen lights",
+                 "should i turn off the kitchen lights", "what happens if i turn off the lights",
+                 "remind me to turn off the tv", "i turned off the tv", "do not unlock the door",
+                 "is the kitchen light on"):
+        assert not command_shaped(text), text
