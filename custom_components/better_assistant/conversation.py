@@ -7,7 +7,6 @@ Use it as the agent of an Assist pipeline with "prefer handling commands locally
 Assistant's own commands run first and only the leftovers come here."""
 from __future__ import annotations
 
-import dataclasses
 import logging
 import re
 
@@ -19,11 +18,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import BetterAssistantConfigEntry
+from . import BetterAssistantConfigEntry, native
 from .const import (
     CONF_API_KEY,
     DEFAULTS,
-    HA_AGENT_ID,
     OPT_COMPOUND,
     OPT_COUNTRY,
     OPT_MAX_PARTS,
@@ -47,6 +45,15 @@ _LOGGER = logging.getLogger(__name__)
 
 DIDNT_CATCH = "Sorry, I didn't catch that."
 NOT_UNDERSTOOD = "Sorry, I didn't understand that."
+# Our own commands that may be one part of a list. Not ones that open or unlock, change guest mode, need a
+# passphrase, ask something back, or wrap another command.
+COMPOUND_SKILLS = frozenset({
+    "AlarmCancel", "AlarmSet", "AlarmStop", "BedFlatten", "BedNumber", "BedPreset", "BedRaise", "BedSleep",
+    "CameraClose", "ClimateCooler", "ClimateMode", "ClimatePreset", "ClimateWarmer", "DoorClose", "LightBrighten",
+    "LightCooler", "LightDim", "LightWarmer", "MusicLouder", "MusicPlay", "MusicQuieter", "MusicSleep", "MusicStop",
+    "NightOff", "NightOn", "NoteAdd", "ReminderAdd", "RoomOff", "RoomOn", "StopwatchStart", "StopwatchStop",
+    "TvApp", "TvSource",
+})
 FAILURES = {
     "cap": "I've used up this month's searches, so I can't look that up until next month.",
     "empty": "I couldn't find a clear answer to that.",
@@ -93,42 +100,42 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         return {n for n in names if len(n) > 2}
 
     # ----------------------------------------------------------- compound commands
-    async def _run_local(self, text: str, user_input: conversation.ConversationInput) -> tuple[bool, str]:
-        """One sentence through Home Assistant's own agent (intents + sentence triggers)."""
-        result = await conversation.async_converse(
-            self.hass, text, None, user_input.context, user_input.language,
-            agent_id=HA_AGENT_ID, device_id=user_input.device_id,
-            satellite_id=getattr(user_input, "satellite_id", None))
-        r = result.response
-        ok = r.response_type != intent.IntentResponseType.ERROR
-        speech = (r.speech or {}).get("plain", {}).get("speech", "") if ok else ""
-        return ok, speech
-
-    async def _matches(self, text: str, user_input: conversation.ConversationInput) -> bool | None:
-        """Dry run with Home Assistant's own matcher: True/False, or None when that isn't available."""
-        try:
-            from homeassistant.components.conversation.agent_manager import get_agent_manager
-            agent = get_agent_manager(self.hass).default_agent
-            found = await agent.async_debug_recognize(dataclasses.replace(user_input, text=text))
-            return bool(found and found.get("match"))
-        except Exception:  # noqa: BLE001 - internal API moved: fall back to just trying
-            _LOGGER.debug("Compound dry run unavailable; running parts without it", exc_info=True)
-            return None
-
-    async def _compound(self, text: str, user_input: conversation.ConversationInput) -> str | None:
-        """Run 'A and B then C' as separate commands, but only if every part is a real command."""
+    async def _compound(self, text: str, user_input: conversation.ConversationInput,
+                        chat_log: conversation.ChatLog) -> str | None:
+        """Run 'A and B then C' as separate commands, but only once every part has been checked: Home
+        Assistant would run it (its own commands, sentence triggers) or it's one of ours that is safe in a
+        list. Nothing runs if any part fails the check, or if the check itself can't be made."""
         plan = plan_compound(text, self._home_names(), int(self._opt(OPT_MAX_PARTS)))
         if not plan:
             return None
-        checks = [await self._matches(part, user_input) for part in plan]
-        if False in checks:
-            return None                                      # not a list of commands
+        skills = self._entry.runtime_data.skills
+        steps: list[tuple[str, object]] = []
+        for i, part in enumerate(plan):
+            try:
+                found = await native.async_check(self.hass, native.with_text(user_input, part), chat_log)
+            except native.Unavailable:
+                _LOGGER.debug("Can't check %r, so none of %r runs", part, text, exc_info=True)
+                return None
+            if found:
+                steps.append((part, found))
+                continue
+            own = skills.recognize(part) if skills else None
+            if own and own.intent in COMPOUND_SKILLS and not skills.guest_blocks(own.intent):
+                steps.append((part, own))
+                continue
+            if i == 0:
+                return None                                  # not a list of commands ("who are hall and oates")
+            return f"I didn't do any of that, because I didn't understand: {part}."
         spoken: list[str] = []
-        for part in plan:
-            ok, speech = await self._run_local(part, user_input)
-            if not ok:
+        for part, step in steps:
+            part_input = native.with_text(user_input, part)
+            if isinstance(step, native.Found):
+                speech = await native.async_run(self.hass, step, part_input, chat_log)
+            else:
+                speech = await skills.async_handle(step, part, part_input)
+            if speech is None:                               # checked, but Home Assistant didn't do it
                 done = ". ".join(spoken)
-                return (done + ". " if done else "") + f"But I didn't understand: {part}."
+                return (done + ". " if done else "") + f"But I couldn't {part}, so I stopped there."
             if speech:
                 spoken.append(speech.rstrip("."))
         return ". ".join(spoken) + "." if spoken else "Done."
@@ -156,7 +163,8 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return res["answer"]
         return FAILURES.get(res.get("reason"), "Sorry, I couldn't reach Brave Search right now.")
 
-    async def _respond(self, text: str, user_input: conversation.ConversationInput) -> tuple[str, bool]:
+    async def _respond(self, text: str, user_input: conversation.ConversationInput,
+                       chat_log: conversation.ChatLog) -> tuple[str, bool]:
         """(speech, is_error)."""
         heard = self._entry.runtime_data.heard
         skills = self._entry.runtime_data.skills
@@ -181,7 +189,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             note(path="sentence")
             return await skills.async_handle(match, text, user_input), False
         if self._opt(OPT_COMPOUND):
-            done = await self._compound(text, user_input)
+            done = await self._compound(text, user_input, chat_log)
             if done:
                 note(path="compound")
                 return done, False
@@ -190,11 +198,16 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             note(path="local")
             return local, False
         tidied = tidy(text)
-        if tidied.lower() != text.lower().strip(" .!?") and await self._matches(tidied, user_input):
-            ok, speech = await self._run_local(tidied, user_input)     # "um could you turn on the kitchen light please"
-            if ok:
+        if tidied.lower() != text.lower().strip(" .!?"):     # "um could you turn on the kitchen light please"
+            tidied_input = native.with_text(user_input, tidied)
+            try:
+                found = await native.async_check(self.hass, tidied_input, chat_log)
+            except native.Unavailable:
+                found = None
+            speech = await native.async_run(self.hass, found, tidied_input, chat_log) if found else None
+            if speech is not None:
                 note(path="tidied")
-                return speech or "Done.", False
+                return speech, False
         loose = skills.recognize_loosely(text) if skills else None
         if loose:                                            # broken grammar: "for tomorrow alarm delete"
             note(path="keywords")
@@ -230,7 +243,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         else:
             if not text:
                 note(path="empty")
-            speech, is_error = await self._respond(text, user_input) if text else (DIDNT_CATCH, True)
+            speech, is_error = await self._respond(text, user_input, chat_log) if text else (DIDNT_CATCH, True)
         if is_error:
             response.async_set_error(intent.IntentResponseErrorCode.NO_INTENT_MATCH, speech)
         else:
