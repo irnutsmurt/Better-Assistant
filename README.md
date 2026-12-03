@@ -20,9 +20,10 @@ comes to this agent, which:
 2. **Handles its own household skills** (details below): reminders, alarms, notes, household
    messages, a stopwatch, and extra wordings for Home Assistant's built-in timers.
 3. **Runs compound commands** such as "turn off the desk lamp and the porch light then play the
-   news". It splits the sentence, carries the verb onto bare device names, checks that *every* part is
-   a real Home Assistant command (dry run), and only then runs each part through Home Assistant's own
-   agent. If any part isn't a command, nothing runs.
+   news". It splits the sentence, carries the verb onto bare device names, and checks that *every* part
+   is a command Home Assistant would run on an exposed device (or one of Better Assistant's own that is
+   safe in a list) before any part runs. If any part fails the check, or the check can't be made,
+   nothing runs. Opening, unlocking and guest mode are never part of a list.
 4. **Answers locally, with no search:** spelling ("how do you spell necessary"), arithmetic ("what's
    15 percent of 80"), unit conversions ("how many tablespoons in a cup", "350 Fahrenheit in Celsius"),
    holiday and date questions ("how many days until Thanksgiving"), world clock ("what time is it in
@@ -38,8 +39,8 @@ comes to this agent, which:
 
 ## Install (HACS)
 
-Requires **Home Assistant 2025.11 or newer** (the agent uses the conversation dry-run matcher
-`async_debug_recognize` added in 2025.11, and `satellite_id` routing added in 2025.10).
+Requires **Home Assistant 2025.11 or newer** (the agent checks commands with the conversation
+integration's public `async_handle_intents`, and uses `satellite_id` routing added in 2025.10).
 
 
 1. In HACS, search for **Better Assistant** and download it (it's in the HACS default list).
