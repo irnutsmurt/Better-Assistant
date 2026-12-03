@@ -15,10 +15,11 @@ from homeassistant.core import HomeAssistant
 
 from homeassistant.components.http import StaticPathConfig
 
-from .const import (ALARM_URL, DOMAIN, HISTORY_SIZE, OPT_ALARM_MUSIC, OPT_SNOOZE, OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT,
-                    OPT_VOICE_PENDING)
+from .const import (ALARM_URL, DOMAIN, HISTORY_SIZE, OPT_ALARM_MUSIC, OPT_DIAG_TEXT, OPT_DIAGNOSTICS, OPT_SNOOZE,
+                    OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_VOICE_PENDING)
 from .autodetect import AutoDetect
 from .store import BetterAssistantStore
+from .voice_diag import VoiceDiagnostics
 
 if TYPE_CHECKING:
     from .skills import Skills
@@ -32,6 +33,7 @@ class BetterAssistantRuntimeData:
     skills: Skills | None = None
     options: dict = field(default_factory=dict)        # options the entry was set up with
     heard: deque[str] = field(default_factory=lambda: deque(maxlen=HISTORY_SIZE))
+    diag: VoiceDiagnostics | None = None
 
 
 type BetterAssistantConfigEntry = ConfigEntry[BetterAssistantRuntimeData]
@@ -46,6 +48,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BetterAssistantConfigEnt
     if (kept := strip_voice_options(before)) != before:
         hass.config_entries.async_update_entry(entry, options=kept)
     entry.runtime_data = BetterAssistantRuntimeData(store=store, options=dict(entry.options))
+    from .app_panel import async_app_changed  # noqa: PLC0415
+    diag = entry.runtime_data.diag = VoiceDiagnostics(hass, on_change=lambda: async_app_changed(hass))
+    _configure_diag(entry)
+    entry.async_on_unload(diag.stop)
     await _async_register_tone(hass)
     from .skills import Skills  # noqa: PLC0415 - needs runtime_data set first
 
@@ -105,9 +111,16 @@ async def _async_register_tone(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths([StaticPathConfig(ALARM_URL, path, True)])
 
 
+def _configure_diag(entry: BetterAssistantConfigEntry) -> None:
+    if entry.runtime_data.diag:
+        entry.runtime_data.diag.configure(bool(entry.options.get(OPT_DIAGNOSTICS)),
+                                          bool(entry.options.get(OPT_DIAG_TEXT)))
+
+
 async def _async_update_listener(hass: HomeAssistant, entry: BetterAssistantConfigEntry) -> None:
     """Reload on option changes, except the ones read live (so a ringing alarm survives)."""
-    live = (OPT_SNOOZE, OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_ALARM_MUSIC)
+    live = (OPT_SNOOZE, OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_ALARM_MUSIC, OPT_DIAGNOSTICS, OPT_DIAG_TEXT)
+    _configure_diag(entry)
     old = {k: v for k, v in entry.runtime_data.options.items() if k not in live}
     new = {k: v for k, v in entry.options.items() if k not in live}
     entry.runtime_data.options = dict(entry.options)

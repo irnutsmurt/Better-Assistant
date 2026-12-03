@@ -21,6 +21,8 @@ OPT_ALARM_MUSIC = "alarm_music"            # what alarms play through Music Assi
 OPT_SNOOZE_ENABLED = "snooze_enabled"      # False: no snoozing at all
 OPT_SNOOZE_LIMIT = "snooze_limit"          # 1-10 snoozes per alarm, or None for unlimited
 OPT_VOICE_PENDING = "voice_pending"        # voice setup chosen during first setup, carried out once loaded
+OPT_DIAGNOSTICS = "diagnostics"            # keep a table of recent voice requests (in memory only)
+OPT_DIAG_TEXT = "diagnostics_text"         # ...with the words heard and said (never a passphrase)
 
 DEFAULTS = {
     OPT_WEB_SEARCH: True,
@@ -33,6 +35,8 @@ DEFAULTS = {
     OPT_SNOOZE: 5,
     OPT_SNOOZE_ENABLED: True,
     OPT_SNOOZE_LIMIT: None,
+    OPT_DIAGNOSTICS: False,
+    OPT_DIAG_TEXT: False,
 }
 
 STORAGE_VERSION = 1

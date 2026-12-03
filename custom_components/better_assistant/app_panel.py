@@ -26,7 +26,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dis
 from .const import (
     CONF_API_KEY, DEFAULTS, DOMAIN, FEATURE_DEFAULT_OFF, FEATURE_SECTIONS, OPT_ALARM_MUSIC, OPT_ALARM_SPEAKER,
     OPT_COMPOUND, OPT_FEATURES, OPT_MAX_PARTS, OPT_MONTHLY_CAP, OPT_QUESTION_GUARD, OPT_SNOOZE,
-    OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_SPEAK_SOURCE, OPT_WEB_SEARCH,
+    OPT_SNOOZE_ENABLED, OPT_SNOOZE_LIMIT, OPT_SPEAK_SOURCE, OPT_WEB_SEARCH, OPT_DIAGNOSTICS, OPT_DIAG_TEXT,
 )
 
 PANEL_PATH = "better-assistant"
@@ -244,7 +244,15 @@ def app_view(hass: HomeAssistant, user) -> dict[str, Any]:
             OPT_QUESTION_GUARD: bool(_opt(entry, OPT_QUESTION_GUARD)), OPT_COMPOUND: bool(_opt(entry, OPT_COMPOUND)),
             OPT_MAX_PARTS: int(_opt(entry, OPT_MAX_PARTS)), "has_key": has_key,
         },
+        "diagnostics": _diagnostics(entry) if admin else None,     # what people said: administrators only
     }
+
+
+def _diagnostics(entry) -> dict[str, Any]:
+    diag = getattr(entry.runtime_data, "diag", None)
+    on = bool(diag and diag.enabled)
+    return {"on": on, "keep_text": bool(_opt(entry, OPT_DIAG_TEXT)),
+            "readable": diag.readable if diag else None, "rows": diag.rows() if on else []}
 
 
 # ------------------------------------------------------------------ commands
@@ -377,6 +385,8 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional(OPT_SNOOZE_LIMIT): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(0, 10))),
     vol.Optional(OPT_ALARM_SPEAKER): vol.Any(None, str),
     vol.Optional(OPT_ALARM_MUSIC): vol.All(str, vol.Length(max=500)),
+    vol.Optional(OPT_DIAGNOSTICS): bool,
+    vol.Optional(OPT_DIAG_TEXT): bool,
 })
 
 

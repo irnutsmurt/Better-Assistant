@@ -39,6 +39,7 @@ from .core.normalize import tidy
 from .core.router import local_answer
 from .core.security import split_oneshot
 from .house import GUEST_REPLY
+from .voice_diag import note
 from .core.timeparse import city_zone, world_clock
 from .sensor import device_info
 
@@ -161,37 +162,50 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         skills = self._entry.runtime_data.skills
         ringing = await skills.ringing_reply(text, user_input) if skills else None
         if ringing:                                          # an alarm is going off on this speaker
+            note(path="ringing")
             return ringing, False
         if skills and skills.has_pending(user_input):        # the answer to "What's the passphrase?"
+            note(path="passphrase", secret=True)
             return await skills.answer_pending(text, user_input), False     # never kept in history
         if is_what_did_you_hear(text):
+            note(path="heard")
             if skills and skills.guest_on():
                 return GUEST_REPLY, False
             return (f'I heard: "{heard[-1]}".' if heard else "I haven't heard anything else yet."), False
         command, phrase = split_oneshot(text)
+        if phrase is not None:
+            note(secret=True)
         heard.append(f"{command}, passphrase (not repeated)" if phrase is not None else text)
         match = skills.recognize(text) if skills else None
         if match:                                            # the integration's own sentences
+            note(path="sentence")
             return await skills.async_handle(match, text, user_input), False
         if self._opt(OPT_COMPOUND):
             done = await self._compound(text, user_input)
             if done:
+                note(path="compound")
                 return done, False
         local = await self._local(text)
         if local:
+            note(path="local")
             return local, False
         tidied = tidy(text)
         if tidied.lower() != text.lower().strip(" .!?") and await self._matches(tidied, user_input):
             ok, speech = await self._run_local(tidied, user_input)     # "um could you turn on the kitchen light please"
             if ok:
+                note(path="tidied")
                 return speech or "Done.", False
         loose = skills.recognize_loosely(text) if skills else None
         if loose:                                            # broken grammar: "for tomorrow alarm delete"
+            note(path="keywords")
             return await skills.async_handle(loose, text, user_input), False
         if self._opt(OPT_QUESTION_GUARD) and not is_question(text):
+            note(path="guard")
             return DIDNT_CATCH, True
         if looks_like_command(text, self._home_names()):
+            note(path="command")
             return NOT_UNDERSTOOD, True
+        note(path="web")
         return await self._web(text), False
 
     async def _async_handle_message(self, user_input: conversation.ConversationInput,
@@ -199,11 +213,16 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         text = re.sub(r"\s+", " ", user_input.text or "").strip()
         response = intent.IntentResponse(language=user_input.language)
         skills = self._entry.runtime_data.skills
+        diag = getattr(self._entry.runtime_data, "diag", None)
+        token = diag.begin(user_input) if diag else None
         if skills:
             skills.followup = False
         if not text and skills and skills.has_pending(user_input):
+            note(path="passphrase", secret=True)
             speech, is_error = await skills.answer_pending("", user_input), False
         else:
+            if not text:
+                note(path="empty")
             speech, is_error = await self._respond(text, user_input) if text else (DIDNT_CATCH, True)
         if is_error:
             response.async_set_error(intent.IntentResponseErrorCode.NO_INTENT_MATCH, speech)
@@ -211,5 +230,9 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             response.async_set_speech(speech)
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=self.entity_id, content=speech))
+        follow_up = bool(skills and skills.followup)
+        if diag:
+            diag.finish(token, heard=text, said=speech, is_error=is_error, follow_up=follow_up,
+                        conversation_id=chat_log.conversation_id)
         return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id,
-                                               continue_conversation=bool(skills and skills.followup))
+                                               continue_conversation=follow_up)
