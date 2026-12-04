@@ -493,16 +493,25 @@ class HouseSkills:
         return found
 
     async def _run_command(self, text: str, user_input, checked=None) -> str:
-        """Run a command checked by check_command (checked now if not given). Never Home Assistant's fuzzy agent."""
+        """Run a command checked by check_command when it was asked for. It is checked again now, against what is
+        exposed, excluded and protected now, and runs only if it still touches nothing more than it did then.
+        Never Home Assistant's near-miss matcher."""
         from homeassistant.components import conversation as conv  # noqa: PLC0415
 
         from . import native  # noqa: PLC0415
-        checked = checked if checked is not None else await self.check_command(text, user_input)
-        if checked is None or checked == "sensitive":
+        now = await self.check_command(text, user_input)
+        if now is None or now == "sensitive":
+            if checked is not None:
+                _LOGGER.info("Not running %r later: it can't be done safely now", text)
             return ""
-        if isinstance(checked, Match):
-            return await self.async_handle(checked, text, user_input)
-        speech = await native.async_run(self.hass, checked, native.with_text(user_input, text),
+        if checked is not None and not isinstance(now, Match) and (
+                isinstance(checked, Match) or now.kind != checked.kind or now.intent != checked.intent
+                or not set(now.entities) <= set(checked.entities)):
+            _LOGGER.info("Not running %r later: it would now do something else", text)
+            return ""
+        if isinstance(now, Match):
+            return await self.async_handle(now, text, user_input)     # room commands read exposure and exclusions
+        speech = await native.async_run(self.hass, now, native.with_text(user_input, text),
                                         conv.ChatLog(self.hass, "better_assistant_later"))
         return speech or ""
 

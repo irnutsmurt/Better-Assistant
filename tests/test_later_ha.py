@@ -48,3 +48,31 @@ async def test_later_still_works(h):
     assert len(h.waiting) == 1
     await _run_later(h)
     assert [(str(c[1]), c[2]) for c in h.calls] in ([("turn_off", "light.hallway")], [("turn_off", ["light.hallway"])])
+
+
+async def test_later_respects_exposure_when_due(h):
+    from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+    await converse(h, "turn on the hallway light for 10 minutes")
+    h.calls.clear()
+    async_expose_entity(h.hass, "conversation", "light.hallway", False)
+    await _run_later(h)
+    assert h.calls == []
+
+
+async def test_later_respects_protection_when_due(h, monkeypatch):
+    await converse(h, "turn on the coffee plug for 10 minutes")
+    assert [c[2] for c in h.calls] in (["switch.kitchen_coffee_plug"], [["switch.kitchen_coffee_plug"]]), h.calls
+    h.calls.clear()
+    section = h.skills._section
+    monkeypatch.setattr(h.skills, "_section", lambda name: {**section(name), "protected": [
+        *section(name).get("protected", []), "switch.kitchen_coffee_plug"]} if name == "guest_mode" else section(name))
+    await _run_later(h)
+    assert h.calls == []
+
+
+@pytest.mark.parametrize("text, switched", [("turn off the coffee plug in 5 minutes", "switch.kitchen_coffee_plug"),
+                                            ("turn the hallway light off in an hour", "light.hallway")])
+async def test_ordinary_later_commands_work(h, text, switched):
+    await converse(h, text)
+    await _run_later(h)
+    assert [c[2] for c in h.calls] in ([switched], [[switched]]), h.calls
