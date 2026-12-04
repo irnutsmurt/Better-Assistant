@@ -1110,13 +1110,27 @@ class HouseSkills:
                 return problem
             ents = self._side_entities("firmness", person)
         said = []
+        mine = slots.get("who") == "me"
         for eid in ents:
             st = self.hass.states.get(eid)
             if not st or st.state in ("unknown", "unavailable"):
                 continue
-            name = re.sub(r"(?i)\b(sleep ?number|firmness|bed)\b", "", self._friendly(eid)).strip() or "the bed"
-            said.append(f"{name} is at {float(st.state):g}")
+            value = f"{float(st.state):g}"
+            if mine and len(ents) == 1:
+                return f"You're at {value}."
+            said.append(f"{self._sleeper_said(eid)} is at {value}")
         return ("; ".join(said) + ".") if said else "I couldn't read the sleep numbers."
+
+    def _sleeper_said(self, entity_id: str) -> str:
+        """Whose side a firmness control is, as spoken: the sleeper's first name ("Sam"), else its name without
+        the bed's own words ("ComfyBed ComfyBed Sam Firmness" is "Sam")."""
+        bed = self._bed()
+        for person in (bed.get("left_person"), bed.get("right_person")):
+            if person and entity_id in self._side_entities("firmness", person):
+                return self.person_name(person) or "That side"
+        name = re.sub(r"(?i)\b(sleep ?number|firmness|bed|comfybed|sleepiq)\b", "", self._friendly(entity_id))
+        words = list(dict.fromkeys(name.split()))
+        return " ".join(words) or "The bed"
 
     async def _h_bed_sleep(self, slots, user_input) -> str:
         person, problem = self._who(slots, user_input)

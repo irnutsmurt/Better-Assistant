@@ -384,6 +384,7 @@ intents:
     data:
       - sentences:
           - "set my sleep number to {bed_number:number}"
+          - "set (my side of the|my|the) bed to {bed_number:number}"
         slots:
           who: me
       - sentences:

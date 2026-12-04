@@ -87,6 +87,7 @@ def m(text, disabled=frozenset()):
     ("set sam's side to flat", "BedPreset", {"person": "sam", "preset": "Flat"}),
     ("raise my side", "BedRaise", {"who": "me"}), ("flatten the bed", "BedFlatten", {"who": "all"}),
     ("set my sleep number to 45", "BedNumber", {"number": 45, "who": "me"}),
+    ("set the bed to 65", "BedNumber", {"number": 65, "who": "me"}),     # heard on a Voice PE
     ("what's our sleep number", "BedQuery", {"who": "all"}), ("how did sam sleep", "BedSleep", {"person": "sam"}),
     # health
     ("is anything wrong", "HealthReport", {}), ("are any devices offline", "HealthReport", {}),
