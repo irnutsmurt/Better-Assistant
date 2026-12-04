@@ -76,3 +76,31 @@ def test_a_passphrase_request_never_shows_words():
 def test_runs_that_never_reached_us_still_show():
     rows = merge([summarize_run(a_run(error="stt-no-text-recognized"))], [])
     assert rows[0]["outcome"] == "no_speech" and rows[0]["path"] is None
+
+
+def _run_at(offset, text, cid):
+    events = a_run(text=text, cid=cid)
+    for e in events:
+        sec = float(e["timestamp"][17:23]) + offset
+        e["timestamp"] = T.format(sec)
+    return summarize_run(events, keep_text=True)
+
+
+def test_requests_seconds_apart_on_one_speaker_keep_their_own_record():
+    """Each voice request has its own conversation id; an automation answered the middle one, so it has no
+    record of ours. Our records must not slide onto a neighbouring request."""
+    runs = [_run_at(0, "what's the temperature in here", "c1"), _run_at(10, "set an alarm for 7", "c2"),
+            _run_at(20, "turn on the lamp", "c3")]
+    alarm = {"at": T.format(12.46), "conversation_id": "c2", "device_id": "d1", "path": "sentence", "intent": "AlarmSet"}
+    lamp = {"at": T.format(22.5), "conversation_id": "c3", "device_id": "d1", "path": "clarify"}
+    rows = {r["heard"]: r for r in merge(runs, [alarm, lamp], keep_text=True)}
+    assert rows["what's the temperature in here"]["intent"] is None
+    assert rows["set an alarm for 7"]["intent"] == "AlarmSet"
+    assert rows["turn on the lamp"]["path"] == "clarify"
+
+
+def test_a_record_without_a_conversation_id_joins_the_closest_run():
+    runs = [_run_at(0, "one", None), _run_at(8, "two", None)]
+    rec = {"at": T.format(10.5), "device_id": "d1", "path": "sentence", "intent": "Two"}
+    rows = {r["heard"]: r for r in merge(runs, [rec], keep_text=True)}
+    assert rows["two"]["intent"] == "Two" and rows["one"]["intent"] is None

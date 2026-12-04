@@ -161,8 +161,12 @@ def parse(text, now, alarm=False):
     # relative: in 20 minutes / in 1 hour and 30 minutes / in 1.5 hours / in 0.5 hour / 20 minutes from now,
     # and for an alarm a bare length: "a 2 minute alarm", "an alarm for 20 minutes"
     span = r"(\d+(?:\.\d+)?|\.5)[ -]?(minute|min|hour|hr)s?(?: and (\d+(?:\.\d+)?) ?(minute|min)s?)?(?: and a half)?\b"
-    m = (re.search(r"\bin " + span, t) or re.search(r"\b" + span + r" from now", t)
-         or (re.fullmatch(r"(?:for |a |an )?" + span + r"(?: long)?", t.strip()) if alarm else None))
+    clock = re.search(r"\bat\b|\d:\d|\b[ap]m\b|o'?clock|\b(noon|midnight|morning|afternoon|evening|tonight)\b", t)
+    m = (re.search(r"\bin " + span, t) or re.search(r"\b" + span + r" (?:from now|ahead|later|time)\b", t)
+         or (re.fullmatch(r"(?:for |a |an )?" + span + r"(?: long)?", t.strip()) if alarm else None)
+         # an alarm with a length and no clock time is that long from now, whatever speech-to-text added
+         # ("for 2 minutes when it rains" was "from now"); never 2 o'clock
+         or (re.search(r"\b" + span, t) if alarm and not clock else None))
     if m:
         n = float(m.group(1))
         mins = n * 60 if m.group(2).startswith("h") else n

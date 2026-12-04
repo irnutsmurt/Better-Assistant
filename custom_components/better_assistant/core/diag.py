@@ -90,6 +90,7 @@ def summarize_run(events: list[dict], keep_text: bool = False) -> dict:
 
     summary: dict[str, Any] = {
         "started": (start or when("stt-start")).isoformat() if (start or when("stt-start")) else None,
+        "intent_at": when("intent-start").isoformat() if when("intent-start") else None,
         "satellite_id": intent.get("satellite_id"),
         "device_id": intent.get("device_id"),
         "conversation_id": intent.get("conversation_id") or output.get("conversation_id"),
@@ -142,28 +143,44 @@ def classify(run: dict | None, record: dict | None) -> str:
     return "ok"
 
 
-def matches(run: dict, record: dict, slack_seconds: float = 30.0) -> bool:
-    """Whether our record belongs to this pipeline run: same conversation (or speaker), close in time."""
-    same = (run.get("conversation_id") and run.get("conversation_id") == record.get("conversation_id")) or \
-           (run.get("device_id") and run.get("device_id") == record.get("device_id"))
-    if not same:
-        return False
-    a, b = _ts(run.get("started")), _ts(record.get("at"))
-    return a is not None and b is not None and abs((b - a).total_seconds()) <= slack_seconds
+def _distance(run: dict, record: dict) -> float | None:
+    """Seconds between the run handing the text to an agent and our record starting, or None if they can't be
+    the same request: another conversation or speaker, or too far apart. A voice request reaches us within a
+    second of the run's intent step; requests a few seconds apart on one speaker must not be confused."""
+    same_cid = bool(run.get("conversation_id")) and run.get("conversation_id") == record.get("conversation_id")
+    same_place = (bool(run.get("device_id")) and run.get("device_id") == record.get("device_id")) or \
+                 (bool(run.get("satellite_id")) and run.get("satellite_id") == record.get("satellite"))
+    if not (same_cid or same_place):
+        return None
+    a, b = _ts(run.get("intent_at") or run.get("started")), _ts(record.get("at"))
+    if a is None or b is None:
+        return None
+    gap = abs((b - a).total_seconds())
+    return gap if gap <= (3.0 if run.get("intent_at") else 30.0) else None
+
+
+def matches(run: dict, record: dict) -> bool:
+    """Whether our record belongs to this pipeline run."""
+    return _distance(run, record) is not None
 
 
 def merge(runs: list[dict], records: list[dict], keep_text: bool = False) -> list[dict]:
-    """Rows for the diagnostics table, newest first: each run with the record it matches, plus records that
-    came without a run (typed in the app, or a phone)."""
-    used: set[int] = set()
-    rows = []
-    for run in runs:
-        rec = None
+    """Rows for the diagnostics table, newest first: each run with the record it matches (same conversation
+    first, else the closest in time), plus records that came without a run (typed in the app, or a phone)."""
+    pairs = []
+    for ri, run in enumerate(runs):
         for i, r in enumerate(records):
-            if i not in used and matches(run, r):
-                rec, used = r, used | {i}
-                break
-        rows.append(_row(run, rec, keep_text))
+            gap = _distance(run, r)
+            if gap is not None:
+                same_cid = bool(run.get("conversation_id")) and run.get("conversation_id") == r.get("conversation_id")
+                pairs.append((not same_cid, gap, ri, i))
+    taken_runs: dict[int, int] = {}
+    used: set[int] = set()
+    for _, _, ri, i in sorted(pairs):
+        if ri not in taken_runs and i not in used:
+            taken_runs[ri] = i
+            used.add(i)
+    rows = [_row(run, records[taken_runs[ri]] if ri in taken_runs else None, keep_text) for ri, run in enumerate(runs)]
     rows += [_row(None, r, keep_text) for i, r in enumerate(records) if i not in used]
     rows.sort(key=lambda r: r["at"] or "", reverse=True)
     return rows

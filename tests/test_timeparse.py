@@ -106,6 +106,8 @@ def test_confirmations_always_give_clock_time(when, expected):
 @pytest.mark.parametrize("text,minutes", [
     ("2 minute", 2), ("a 2 minute", 2), ("2-minute", 2), ("ten minute", 10), ("for 20 minutes", 20),
     ("2 minutes from now", 2), ("in 2 minutes", 2), ("an hour", None),
+    # heard on a Voice PE: "set an alarm for 2 minutes ahead" and a misheard "… from now" rang at 2 PM
+    ("for 2 minutes ahead", 2), ("for 2 minutes when it rains", 2), ("2 minutes later", 2),
 ])
 def test_alarm_lengths_are_from_now(text, minutes):
     """"Set a 2 minute alarm" once rang at 2 PM."""
@@ -117,4 +119,5 @@ def test_alarm_lengths_are_from_now(text, minutes):
 
 def test_a_bare_number_is_still_a_clock_time():
     assert parse("2", NOW, alarm=True)[0].hour == 14
+    assert parse("for 10 minutes past 7", NOW, alarm=True)[0].minute == 10
     assert parse("for 20 minutes", NOW)[0] != NOW + dt.timedelta(minutes=20)    # reminders: not a length

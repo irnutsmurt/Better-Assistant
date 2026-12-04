@@ -120,6 +120,9 @@ is outside our control. Exposure, enforced by Home Assistant, is the only guard 
 | A ringing alarm stops on anything said to that speaker | **no** | yes |
 | A one-shot passphrase is never handed to Home Assistant's command matcher | **no** | yes |
 | Acknowledgement style for Home Assistant's own commands | **no** (its words) | yes |
+| "Pause", "next", "turn it up" when the speaker's music player is in no room (Music Assistant's often are) | **no** (Home Assistant: "no media player in the Living Room area") | yes |
+| "All lights off" is a command, not Home Assistant's "are all lights off?" | **no** | yes |
+| A command for later that would need "which lamp?" is asked about now, not when nobody is there | **no** | yes |
 | Commands for later ("… in 5 minutes", "… for 10 minutes") never unlock, open a door, gate or garage, touch an alarm, guest mode or network power | yes, when they run: Home Assistant schedules them, then hands them to this agent, which doesn't do them (nobody hears that) | yes, refused when asked |
 
 ### Commands for later

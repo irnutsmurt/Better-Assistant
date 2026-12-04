@@ -581,7 +581,19 @@ class Skills(HouseSkills, SecuritySkills):
         return out
 
     def _names(self) -> dict[str, str]:
-        return {s["entity_id"]: s["name"] for s in self.speakers_info()}
+        """How each speaker is said: "living room speaker" when it is the only one in its room, else its
+        name without "Assist satellite" ("Jones Homeassistant Assist satellite" is not a speaker's name)."""
+        info = self.speakers_info()
+        rooms = [s["area"] for s in info if s["area"]]
+        out = {}
+        for s in info:
+            if s["area"] and rooms.count(s["area"]) == 1:
+                out[s["entity_id"]] = f"{s['area']} speaker"
+            else:
+                name = re.sub(r"\s*assist satellite$", "", s["names"][1] if len(s["names"]) > 1 else s["name"],
+                              flags=re.I).strip()
+                out[s["entity_id"]] = name or s["name"]
+        return out
 
     @staticmethod
     def _key(targets) -> str:
@@ -652,7 +664,9 @@ class Skills(HouseSkills, SecuritySkills):
         self.store.changed()
         self._schedule_alarm(key)
         said = say_alarm(at.replace(tzinfo=None), repeat, now.replace(tzinfo=None))
-        return f"Your alarm is set for {said} {self._where(targets)}." + self._say_music(music) + (
+        here = targets != ALL_SPEAKERS and list(targets) == [self.satellite_for(user_input)]
+        where = "" if here else f" {self._where(targets)}"                 # this speaker goes without saying
+        return f"Your alarm is set for {said}{where}." + self._say_music(music) + (
             " That replaces the one that was there." if replaced else "")
 
     def _wake_music(self, music: str | None) -> str | None:

@@ -33,6 +33,12 @@ _REWRITES = [
     (re.compile(r"\b(?:more loud(?:er)?|loud more|more high|higher volume)\b", re.I), "louder"),
     (re.compile(r"\b(?:less loud|more quiet|more low|lower volume|more soft|softer)\b", re.I), "quieter"),
     (re.compile(r"\bwhich time\b", re.I), "what time"),
+    # speech-to-text noise before a command: "the announce dinner is ready", "the announced dinner is ready"
+    (re.compile(r"^(?:the|and|an|a)\s+(?=(?:announced?|broadcast|turn|switch|set|play|pause|stop|start|cancel|remind|"
+                r"wake|open|close|lock|dim|brighten)\b)", re.I), ""),
+    (re.compile(r"^announced\b", re.I), "announce"),
+    # "all lights off", "all the lamps on": a command (Home Assistant's own sentences read it as "are all lights off?")
+    (re.compile(r"^(all (?:the |of the )?(?:lights|lamps))\s+(on|off)$", re.I), r"turn \2 \1"),
     # words that don't change a request: "is guest mode still on", "open up the garage", "a little louder"
     (re.compile(r"\b(?:still|currently|at the moment)\b ?", re.I), ""),
     (re.compile(r"\bopen up\b", re.I), "open"),

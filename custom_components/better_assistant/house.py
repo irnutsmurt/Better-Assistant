@@ -336,6 +336,28 @@ class HouseSkills:
         await self._call("media_player", "media_pause", {"entity_id": targets})
         return "Okay, music stopped."
 
+    async def music_control(self, intent_name: str, text: str, user_input) -> str | None:
+        """Home Assistant's own pause / resume / next / louder found no media player in this room (Music
+        Assistant's players often have none): do it on the music this speaker plays. None if there is none."""
+        player = self._default_player(user_input)
+        playing = self._playing(user_input)
+        if intent_name == "HassMediaPause":
+            return await self._h_music_stop({}, user_input) if playing else None
+        if intent_name == "HassSetVolumeRelative" or (intent_name == "HassSetVolume" and re.search(r"\b(up|down)\b", text)):
+            if not (playing or player):
+                return None
+            down = re.search(r"\b(down|quieter|lower|softer)\b", text.lower())
+            return await self._volume(user_input, -0.1 if down else 0.1)
+        if intent_name in ("HassMediaUnpause", "HassMediaNext", "HassMediaPrevious"):
+            target = playing[0] if playing else player
+            if not target:
+                return None
+            service = {"HassMediaUnpause": "media_play", "HassMediaNext": "media_next_track",
+                       "HassMediaPrevious": "media_previous_track"}[intent_name]
+            await self._call("media_player", service, {"entity_id": target})
+            return "Okay."
+        return None
+
     async def _h_music_move(self, slots, user_input) -> str:
         if not self._ma_ready():
             return "Music Assistant isn't set up, so I can't move the music."

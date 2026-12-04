@@ -7,6 +7,8 @@ Use it as the agent of an Assist pipeline with "prefer handling commands locally
 Assistant's own commands run first and only the leftovers come here."""
 from __future__ import annotations
 
+import contextvars
+
 import logging
 import re
 
@@ -38,6 +40,8 @@ from .core.extras import fun_answer, is_what_did_you_hear, time_in_place
 from .core.guards import (ROOM_WORDS, about_the_house, command_shaped, device_kinds, explicit_lookup, general_knowledge,
                           is_question, looks_like_command, on_off_name, plan_compound)
 from .core.normalize import tidy
+
+_SAID: contextvars.ContextVar[str] = contextvars.ContextVar("better_assistant_said", default="")
 from .core.router import local_answer
 from .core import acks, resolve
 from .core.safety import is_infrastructure, is_sensitive, lets_in
@@ -306,7 +310,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return None
         return onoff, phrase, picked
 
-    async def _resolve_named(self, text: str, user_input) -> tuple | None:
+    async def _resolve_named(self, text: str, user_input, ask: bool = True) -> tuple | None:
         """"Turn off the lamp (in the bedroom)": decide the device here rather than leave a name to Home Assistant,
         which reads "lamp" as "the lights in this room". One device: switch it. Several: ask which (kept for M3).
         Nothing certain: Home Assistant decides as before."""
@@ -314,23 +318,19 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         if not found:
             return None
         onoff, phrase, picked = found
-        areas = ar.async_get(self.hass)
-
-        def label(d: resolve.Device) -> str:
-            st = self.hass.states.get(d.entity_id)
-            name = st.name.lower() if st else d.entity_id
-            area = areas.async_get_area(d.area) if d.area else None
-            return f"the {area.name.lower()} {name}" if area and area.name.lower() not in name else f"the {name}"
+        label = self._label
 
         if picked.hidden:
             note(path="missing")
             return (f"{label(picked.devices[0])[:1].upper()}{label(picked.devices[0])[1:]} isn't available to voice "
                     "commands. To use it by voice, expose it to Assist in Home Assistant's voice settings."), True
+        if len(picked.devices) > 1 and (group := self._group_of(picked.devices)):
+            picked = resolve.Resolution([group], picked.places)   # the owner's group of exactly these: "the lamps"
         if len(picked.devices) > 1:
+            if not ask:
+                return None                                  # native first: Home Assistant's own answer stands
             note(path="clarify")
-            said = [label(d) for d in picked.devices[:4]]
-            what = phrase.split(" in ")[0].split(" on ")[0]
-            return f"Which {what}, {', '.join(said[:-1])} or {said[-1]}?", False
+            return self._which(phrase, picked.devices), False
         device = picked.devices[0]
         st = self.hass.states.get(device.entity_id)
         if st is None or st.state == "unavailable":
@@ -348,6 +348,37 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         spoken = label(device).removeprefix("the ")
         return acks.acknowledge(self._opt(OPT_ACK), acks.Done(intent_name, [(device.entity_id, spoken)]),
                                 f"Turned {onoff} {label(device)}."), False
+
+    def _label(self, d: resolve.Device) -> str:
+        """"the bedroom lamp": the device's name, with its room when the name doesn't already say it."""
+        st = self.hass.states.get(d.entity_id)
+        name = st.name.lower() if st else d.entity_id
+        area = ar.async_get(self.hass).async_get_area(d.area) if d.area else None
+        squash = lambda x: x.replace(" ", "")                                         # noqa: E731
+        return f"the {area.name.lower()} {name}" if area and squash(area.name.lower()) not in squash(name) \
+            else f"the {name}"
+
+    def _which(self, phrase: str, devices: list[resolve.Device]) -> str:
+        said = [self._label(d) for d in devices[:4]]
+        what = phrase.split(" in ")[0].split(" on ")[0]
+        return f"Which {what}, {', '.join(said[:-1])} or {said[-1]}?"
+
+    def _would_ask(self, text: str, user_input) -> str | None:
+        """The question "turn off the lamp" would get ("Which lamp, …?"), without doing anything, or None."""
+        found = self._pick_named(text, user_input)
+        if not found or found[2].hidden or len(found[2].devices) < 2 or self._group_of(found[2].devices):
+            return None
+        return self._which(found[1], found[2].devices)
+
+    def _group_of(self, devices: list[resolve.Device]) -> resolve.Device | None:
+        """A light or switch group exposed to Assist whose members are exactly these devices, as one device."""
+        wanted = {d.entity_id for d in devices}
+        for st in self.hass.states.async_all(("light", "switch")):
+            members = st.attributes.get("entity_id")
+            if (isinstance(members, (list, tuple)) and set(members) == wanted
+                    and async_should_expose(self.hass, conversation.DOMAIN, st.entity_id)):
+                return resolve.Device(st.entity_id, frozenset({st.name.lower()}), devices[0].area, devices[0].kind)
+        return None
 
     def _missing_here(self, text: str) -> str | None:
         """"There's no TV set up yet." when a request is about a kind of device, or a room, this home doesn't
@@ -418,6 +449,9 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return "admin"
         if intent_name == "HassClimateGetTemperature":
             return "defer"
+        said = _SAID.get()
+        if intent_name == "HassGetState" and said and not is_question(said) and command_shaped(said):
+            return "defer"                                   # "all lights off" is a command, not "are all lights off?"
         if intent_name in ("HassTurnOff", "HassToggle") and any(
                 is_infrastructure(e, (st.name if (st := self.hass.states.get(e)) else "")) for e in entities or []):
             return "infra"
@@ -487,11 +521,15 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         multiple devices called Lamp", "Network rack is not exposed" is not one: that wasn't understood), or
         when its matcher found it ambiguous. None when it has nothing useful to add."""
         if delegated is None:                                # native first: the pipeline tried already
+            skills = self._entry.runtime_data.skills
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
             if delegated.reason == "later":                  # "… in 5 minutes": checked now, run later by Home Assistant
                 if not skills or await skills.check_command(delegated.later, user_input) == "sensitive":
                     note(path="refused", intent=delegated.vetoed)
                     return SCHEDULE_REFUSED, False
+                if question := self._would_ask(delegated.later, user_input):
+                    note(path="clarify")                     # asked now: nobody is there to answer later
+                    return question, False
                 delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto, hold_later=False)
             if delegated.vetoed and delegated.reason != "defer":
                 return self._vetoed_reply(delegated.reason), False
@@ -519,6 +557,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         heard = self._entry.runtime_data.heard
         skills = self._entry.runtime_data.skills
         first = self._opt(OPT_ASSISTANT_FIRST)
+        _SAID.set(text)
         if first:
             try:
                 ringing_here = bool(skills and skills.ringing_applies(text, user_input))
@@ -542,7 +581,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             note(secret=True)
         heard.append(f"{command}, passphrase (not repeated)" if phrase is not None else text)
         delegated = None
-        if first and phrase is None and (pick := await self._resolve_named(text, user_input)):
+        if phrase is None and (pick := await self._resolve_named(text, user_input, ask=first)):
             return pick                                      # "turn off the lamp" with no lamp in this room
         if first and phrase is None and general_knowledge(text):      # "who is queen" isn't a device question
             delegated = native.Delegated()
@@ -553,10 +592,19 @@ class BetterAssistantAgent(conversation.ConversationEntity):
                 if not skills or await skills.check_command(delegated.later, user_input) == "sensitive":
                     note(path="refused", intent=delegated.vetoed)
                     return SCHEDULE_REFUSED, False
+                if question := self._would_ask(delegated.later, user_input):
+                    note(path="clarify")                     # asked now: nobody is there to answer later
+                    return question, False
                 delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto, hold_later=False)
             if delegated.vetoed and delegated.reason != "defer":
                 note(path="native", intent=delegated.vetoed)
                 return self._vetoed_reply(delegated.reason), False
+            no_target = delegated.declined_match or (
+                delegated.response is not None and delegated.response.response_type == intent.IntentResponseType.ERROR
+                and delegated.response.error_code == intent.IntentResponseErrorCode.NO_VALID_TARGETS)
+            if no_target and skills and (done := await skills.music_control(delegated.recognized or "", text, user_input)):
+                note(path="sentence", intent=delegated.recognized)   # "pause" with the music player in no room
+                return done, False
             if delegated.response is not None and not self._empty_native_answer(delegated.response, text):
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
