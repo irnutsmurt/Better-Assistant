@@ -17,6 +17,8 @@ intents:
   MusicNowPlaying:
     data:
       - sentences:
+          - "who('s| is) this [song|track] by"
+          - "who (is|'s) (the|this) (song|track|music) by"
           - "what('s| is) playing [right now|now]"
           - "what (song|music|track) is (this|playing|that)"
           - "what('s| is) this song"
@@ -79,6 +81,8 @@ intents:
   CalendarNext:
     data:
       - sentences:
+          - "what('ve| have) i got coming up [next]"
+          - "what('s| is) coming up [next] [on my calendar]"
           - "(when|what)('s| is) my next (appointment|event|meeting)"
           - "what('s| is) next on my calendar"
   CalendarAdd:
@@ -238,7 +242,7 @@ intents:
   ClimateCooler:
     data:
       - sentences:
-          - "make it [a] [bit|little] [{deg:degrees} degree[s]] (cooler|colder) (in|on) [the] {area}"
+          - "make it [a] [bit|little] [{deg:degrees} degree[s]] (cooler|colder) [(in|on)] [the] {area}"
           - "make it [a] [bit|little] [{deg:degrees} degree[s]] (cooler|colder) [in here]"
           - "turn down the (heat|thermostat|temperature)"
           - "(lower|decrease|bump down) the (temperature|thermostat|heat) [by {deg:degrees} degree[s]]"
@@ -291,6 +295,7 @@ intents:
   OutsideAnyone:
     data:
       - sentences:
+          - "who('s| is) at the [front] door"
           - "(is|was) there (anyone|anybody|someone|somebody) outside"
           - "(is|was) (anyone|anybody|someone|somebody) outside"
           - "who('s| is) outside"
@@ -410,6 +415,7 @@ intents:
   HealthReport:
     data:
       - sentences:
+          - "is everything (ok|okay|alright|all right|fine|good) (with|in) the house"
           - "is (anything|something) (wrong|broken) [in the house]"
           - "are (any|there any) devices offline"
           - "is everything (ok|okay|alright|all right|working)"
@@ -460,8 +466,14 @@ intents:
           - "(what's|what is|whats) the temperature (inside|in here|in the house) [right now]"
           - "how (warm|cold|hot) is [it in] the {reading_area:area} [right now|now]"
           - "is it (warm|cold|hot|chilly) [(in|on) [the] ({reading_area:area}|here|house)]"
+          - "what temperature is it [(in|on) [the] ({reading_area:area}|here|house)|inside]"
         slots:
           reading: temperature
+      - sentences:
+          - "how (stuffy|fresh) is [it] [(in|on)] [the] [{reading_area:area}|here|house] [right now|now]"
+          - "is it stuffy [(in|on)] [the] [{reading_area:area}|here|house]"
+        slots:
+          reading: co2
       - sentences:
           - "how (humid|damp|dry) is [it] [(in|on)] [the] [{reading_area:area}|here|house] [right now|now]"
         slots:
@@ -529,6 +541,7 @@ intents:
   Help:
     data:
       - sentences:
+          - "what (are you able to|else can you) do"
           - "what can you do"
           - "what can you help [me] with"
           - "help"

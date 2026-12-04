@@ -264,13 +264,13 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return "Okay."
         return speech
 
-    def _devices(self) -> list[resolve.Device]:
-        """Switchable devices exposed to Assist, with their names, aliases, room and kind."""
+    def _devices(self, exposed_only: bool = True) -> list[resolve.Device]:
+        """Switchable devices (exposed to Assist, unless asked for all), with their names, aliases, room and kind."""
         skills = self._entry.runtime_data.skills
         ents = er.async_get(self.hass)
         out = []
         for st in self.hass.states.async_all(("light", "switch", "fan", "media_player")):
-            if not async_should_expose(self.hass, conversation.DOMAIN, st.entity_id):
+            if exposed_only and not async_should_expose(self.hass, conversation.DOMAIN, st.entity_id):
                 continue
             reg = ents.async_get(st.entity_id)
             names = {st.name.lower(), *(a.lower() for a in (reg.aliases if reg else ()) if isinstance(a, str))}
@@ -292,7 +292,17 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         onoff, phrase = found
         here = native.satellite_area(self.hass, user_input)
         picked = resolve.resolve(phrase, self._devices(), self._places(), here.id if here else None)
-        if not picked.devices or any(d.entity_id in set(self._protected()) for d in picked.devices):
+        if not picked.devices:
+            # it exists but is hidden from Assist: say so. Never for something hidden on purpose (doors and locks
+            # behind a passphrase, the protected guest mode switch) or this integration's own entities.
+            own = {e.entity_id for e in er.async_entries_for_config_entry(er.async_get(self.hass), self._entry.entry_id)}
+            off_limits = set(self._protected()) | own
+            hidden = resolve.resolve(phrase, [d for d in self._devices(exposed_only=False) if d.entity_id not in off_limits],
+                                     self._places(), here.id if here else None)
+            if len(hidden.devices) == 1:                     # it exists, but isn't exposed to Assist
+                return onoff, phrase, resolve.Resolution(hidden.devices, hidden.places, hidden=True)
+            return None
+        if any(d.entity_id in set(self._protected()) for d in picked.devices):
             return None
         return onoff, phrase, picked
 
@@ -312,6 +322,10 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             area = areas.async_get_area(d.area) if d.area else None
             return f"the {area.name.lower()} {name}" if area and area.name.lower() not in name else f"the {name}"
 
+        if picked.hidden:
+            note(path="missing")
+            return (f"{label(picked.devices[0])[:1].upper()}{label(picked.devices[0])[1:]} isn't available to voice "
+                    "commands. To use it by voice, expose it to Assist in Home Assistant's voice settings."), True
         if len(picked.devices) > 1:
             note(path="clarify")
             said = [label(d) for d in picked.devices[:4]]
@@ -319,6 +333,9 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             return f"Which {what}, {', '.join(said[:-1])} or {said[-1]}?", False
         device = picked.devices[0]
         st = self.hass.states.get(device.entity_id)
+        if st is None or st.state == "unavailable":
+            note(path="missing")
+            return f"{label(device)[:1].upper()}{label(device)[1:]} is unavailable right now, so I couldn't switch it.", True
         if onoff == "off" and is_infrastructure(device.entity_id, st.name if st else ""):
             return INFRA_REPLY, False
         intent_name = "HassTurnOn" if onoff == "on" else "HassTurnOff"
@@ -347,11 +364,39 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         }
         for kind in device_kinds(text):
             if not have.get(kind, True):
-                return f"There's no {names[kind]} set up in Home Assistant yet."
+                return self._why_missing(kind, names[kind])
         room = ROOM_WORDS.search(text)
         if room and room.group(0).lower() not in self._places():
             return f"There's no {room.group(0).lower()} in Home Assistant."
         return None
+
+    def _empty_native_answer(self, response: intent.IntentResponse, text: str) -> bool:
+        """Home Assistant answered a question with nothing ("Not any" for "who is this song by") while one of our
+        own sentences understands it: ours answers instead. Its actions and real answers are always kept."""
+        skills = self._entry.runtime_data.skills
+        return (response.response_type == intent.IntentResponseType.QUERY_ANSWER and not response.matched_states
+                and bool(skills and skills.recognize(text)))
+
+    def _why_missing(self, kind: str, name: str) -> str:
+        """Not installed, installed but hidden from Assist, or installed but unavailable: each says what to do."""
+        domains = {"lock": ("lock", "cover"), "camera": ("camera",), "tv": ("media_player",), "climate": ("climate",),
+                   "vacuum": ("vacuum",), "calendar": ("calendar",)}.get(kind)
+        states = [st for st in self.hass.states.async_all(domains)] if domains else []
+        if kind == "tv":
+            states = [st for st in states if st.attributes.get("device_class") == "tv"]
+        if kind == "lock":
+            states = [st for st in states if st.domain == "lock" or
+                      st.attributes.get("device_class") in ("garage", "door", "gate")]
+        if not states:
+            return f"There's no {name} set up in Home Assistant yet."
+        if all(st.state == "unavailable" for st in states):
+            return f"The {name} {'is' if len(states) == 1 else 'are'} unavailable right now."
+        if not any(async_should_expose(self.hass, conversation.DOMAIN, st.entity_id) for st in states):
+            one = len(states) == 1
+            isnt, it = ("isn't", "it") if one else ("aren't", "them")
+            return (f"The {name} {isnt} available to voice commands. To use {it} by voice, expose {it} "
+                    "to Assist in Home Assistant's voice settings.")
+        return f"There's no {name} set up in Home Assistant yet."
 
     def _guest_on(self) -> bool:
         """Guest mode; True if it can't be read, so what it guards stays refused."""
@@ -502,7 +547,7 @@ class BetterAssistantAgent(conversation.ConversationEntity):
             if delegated.vetoed and delegated.reason != "defer":
                 note(path="native", intent=delegated.vetoed)
                 return self._vetoed_reply(delegated.reason), False
-            if delegated.response is not None:
+            if delegated.response is not None and not self._empty_native_answer(delegated.response, text):
                 note(path="native", intent=delegated.recognized)
                 return delegated.response, False
         match = skills.recognize(text) if skills else None

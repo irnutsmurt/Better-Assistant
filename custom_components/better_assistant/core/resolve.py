@@ -36,6 +36,7 @@ class Device:
 class Resolution:
     devices: list[Device] = field(default_factory=list)    # one: act on it; several: ask which
     places: list[str] | None = None                          # the room(s)/floor named, if any
+    hidden: bool = False                                     # found only among devices hidden from Assist
 
 
 def split_place(phrase: str, places: dict[str, list[str]]) -> tuple[list[str] | None, str]:

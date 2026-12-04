@@ -454,8 +454,15 @@ class HouseSkills:
     async def _room(self, area_ids: list[str], on: bool, everything: bool = False, name: str = "room") -> str:
         targets = self._room_targets(area_ids, everything)
         if not targets:
+            rooms = self._rooms()
+            there = [e for a in area_ids for e in (rooms.get(a) or {}).get("lights", [])]
+            if there and not any(async_should_expose(self.hass, "conversation", e) for e in there):
+                return (f"The {name.lower()} lights aren't available to voice commands. To use them by voice, expose "
+                        "them to Assist in Home Assistant's voice settings.")
             return f"There are no lights in the {name.lower()}." if not everything else \
                 f"There's nothing I can turn {'on' if on else 'off'} in the {name.lower()}."
+        if all((st := self.hass.states.get(e)) is None or st.state == "unavailable" for e in targets):
+            return f"The {name.lower()} {'lights are' if not everything else 'devices are'} unavailable right now."
         players = [e for e in targets if e.startswith("media_player.")]
         rest = [e for e in targets if not e.startswith("media_player.")]
         if rest:
