@@ -43,7 +43,7 @@ from .core import acks, resolve
 from .core.safety import is_infrastructure, is_sensitive, lets_in
 from .skills import ACTS, HANDLED
 from .core.security import split_oneshot
-from .house import GUEST_REPLY
+from .house import GUEST_REPLY, SCHEDULE_REFUSED
 from .security import GUEST_ADMIN_ONLY
 from .voice_diag import note
 from .core.timeparse import city_zone, world_clock
@@ -488,6 +488,11 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         when its matcher found it ambiguous. None when it has nothing useful to add."""
         if delegated is None:                                # native first: the pipeline tried already
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
+            if delegated.reason == "later":                  # "… in 5 minutes": checked now, run later by Home Assistant
+                if not skills or await skills.check_command(delegated.later, user_input) == "sensitive":
+                    note(path="refused", intent=delegated.vetoed)
+                    return SCHEDULE_REFUSED, False
+                delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto, hold_later=False)
             if delegated.vetoed and delegated.reason != "defer":
                 return self._vetoed_reply(delegated.reason), False
             if delegated.response is not None:               # "prefer handling commands locally" is off
@@ -544,6 +549,11 @@ class BetterAssistantAgent(conversation.ConversationEntity):
         elif first and phrase is None:
             # a one-shot passphrase is never handed over
             delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto)
+            if delegated.reason == "later":                  # "… in 5 minutes": checked now, run later by Home Assistant
+                if not skills or await skills.check_command(delegated.later, user_input) == "sensitive":
+                    note(path="refused", intent=delegated.vetoed)
+                    return SCHEDULE_REFUSED, False
+                delegated = await native.async_delegate(self.hass, user_input, chat_log, self._veto, hold_later=False)
             if delegated.vetoed and delegated.reason != "defer":
                 note(path="native", intent=delegated.vetoed)
                 return self._vetoed_reply(delegated.reason), False

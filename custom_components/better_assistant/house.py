@@ -53,6 +53,7 @@ from .core.devices import (
     source_words,
     step_kelvin,
 )
+from .core.intents import Match
 from .core.music import is_news, parse_music_query, say_now_playing
 from .core.timeparse import say_when
 
@@ -64,6 +65,8 @@ _LOGGER = logging.getLogger(__name__)
 GUEST_BLOCKED = {"CalendarList", "CalendarNext", "CalendarAdd", "NoteAdd", "NoteFind", "NoteRead", "NoteClear",
                  "ReminderList", "ReminderCancel", "ReminderCancelAll", "BedQuery", "BedSleep",
                  "MessageRead", "CameraShow"}
+SCHEDULE_REFUSED = ("I don't schedule locks, doors, gates, alarms, guest mode or network power. Ask for those at the "
+                    "moment you want them.")
 GUEST_REPLY = "Sorry, that isn't available while guest mode is on."
 DOMAINS_IN_ROOM_ON = ("light", "switch")          # plus fans when the setting is on
 
@@ -446,10 +449,11 @@ class HouseSkills:
                 out += room.get("fans", [])
             if everything:
                 out += room.get("media_players", [])
+        guarded = list(self.protected_doors()) + ([s] if (s := self.guest_switch()) else [])
         return [e for e in dict.fromkeys(out)
                 if e not in excluded and async_should_expose(self.hass, "conversation", e)
                 and not is_sensitive(e, (self.hass.states.get(e).attributes.get("device_class")
-                                         if self.hass.states.get(e) else None), self.protected_doors())]
+                                         if self.hass.states.get(e) else None), guarded)]
 
     async def _room(self, area_ids: list[str], on: bool, everything: bool = False, name: str = "room") -> str:
         targets = self._room_targets(area_ids, everything)
@@ -538,20 +542,64 @@ class HouseSkills:
         place = self._place(slots.get("area", ""))
         return await self._room(place[0], True, name=place[1]) if place else "I don't know that room."
 
-    async def _run_command(self, text: str, user_input) -> str:
+    async def check_command(self, text: str, user_input):
+        """What "turn off the porch light" would do, checked now, before it is run now or later: our room command,
+        or Home Assistant's own strict match (exposed devices, exact wording, no near-miss guessing). None if it
+        isn't a clear command, or "sensitive" if it would touch a lock, door, gate, alarm, valve, siren, guest mode
+        or network power, read strictly or loosely ("the frunt door"): those are never scheduled."""
+        from homeassistant.components import conversation as conv  # noqa: PLC0415
+
+        from . import native  # noqa: PLC0415
+        from .core.safety import is_infrastructure, is_sensitive  # noqa: PLC0415
         match = self.recognize(text)
         if match and match.intent in ("RoomOn", "RoomOff", "RoomAllOff"):
-            return await self.async_handle(match, text, user_input)
-        ok, speech = await self._ha_agent(text, user_input)
-        return speech if ok else ""
+            return match
+        cmd_input = native.with_text(user_input, text)
+        guarded = set(self.protected_doors()) | ({s} if (s := self.guest_switch()) else set())
 
-    def _later(self, seconds: float, text: str, user_input) -> None:
+        def risky(intent_name: str | None, entities) -> bool:
+            for eid in entities:
+                st = self.hass.states.get(eid)
+                if is_sensitive(eid, st.attributes.get("device_class") if st else None, guarded) or (
+                        intent_name in ("HassTurnOff", "HassToggle") and is_infrastructure(eid, st.name if st else "")):
+                    return True
+            return False
+
+        try:
+            found = await native.async_check(self.hass, cmd_input, conv.ChatLog(self.hass, "better_assistant_later"))
+        except native.Unavailable:
+            return None
+        if found and found.kind == native.INTENT:
+            return "sensitive" if risky(found.intent, found.entities) else found
+        try:
+            loose = await native.async_understand(self.hass, cmd_input, "better_assistant_later")
+        except native.Unavailable:
+            return None
+        if any(risky(name, entities) for name, entities in loose.frames):
+            return "sensitive"
+        return None
+
+    async def _run_command(self, text: str, user_input, checked=None) -> str:
+        """Run a command checked by _check_command (checked now if not given). Never Home Assistant's fuzzy agent."""
+        from homeassistant.components import conversation as conv  # noqa: PLC0415
+
+        from . import native  # noqa: PLC0415
+        checked = checked if checked is not None else await self.check_command(text, user_input)
+        if checked is None or checked == "sensitive":
+            return ""
+        if isinstance(checked, Match):
+            return await self.async_handle(checked, text, user_input)
+        speech = await native.async_run(self.hass, checked, native.with_text(user_input, text),
+                                        conv.ChatLog(self.hass, "better_assistant_later"))
+        return speech or ""
+
+    def _later(self, seconds: float, text: str, user_input, checked=None) -> None:
         key = f"later:{dt_util.now().timestamp()}:{text}"
 
         @callback
         def _go(_now) -> None:
             self._timers.pop(key, None)
-            self.hass.async_create_task(self._run_command(text, user_input))
+            self.hass.async_create_task(self._run_command(text, user_input, checked))
 
         self._timers[key] = async_call_later(self.hass, seconds, _go)
 
@@ -569,15 +617,26 @@ class HouseSkills:
     async def _h_delayed_command(self, slots, user_input) -> str:
         thing = slots.get("thing", "").strip()
         verb = slots.get("verb", "off")
-        self._later(self._seconds(slots), f"turn {verb} {thing}", user_input)
+        checked = await self.check_command(f"turn {verb} {thing}", user_input)
+        if checked == "sensitive":
+            return SCHEDULE_REFUSED
+        if checked is None:
+            return f"Sorry, I couldn't find {thing} to turn {verb} later."
+        self._later(self._seconds(slots), f"turn {verb} {thing}", user_input, checked)
         return f"Okay, I'll turn {verb} {thing} in {self._say_delay(slots)}."
 
     async def _h_timed_command(self, slots, user_input) -> str:
         thing = slots.get("thing", "").strip()
-        first = await self._run_command(f"turn on {thing}", user_input)
+        on = await self.check_command(f"turn on {thing}", user_input)
+        off = await self.check_command(f"turn off {thing}", user_input)
+        if "sensitive" in (on, off):
+            return SCHEDULE_REFUSED
+        if on is None or off is None:
+            return f"Sorry, I couldn't find {thing}."
+        first = await self._run_command(f"turn on {thing}", user_input, on)
         if not first:
             return f"Sorry, I couldn't turn on {thing}."
-        self._later(self._seconds(slots), f"turn off {thing}", user_input)
+        self._later(self._seconds(slots), f"turn off {thing}", user_input, off)
         return f"{first.rstrip('.')}. I'll turn it off in {self._say_delay(slots)}."
 
     def _here(self, slots, user_input) -> dict:

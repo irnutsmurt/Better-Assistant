@@ -121,14 +121,20 @@ def _targets(hass: HomeAssistant, result) -> list[str] | None:
 
 
 async def async_delegate(hass: HomeAssistant, user_input: conversation.ConversationInput,
-                         chat_log: conversation.ChatLog, veto) -> Delegated:
+                         chat_log: conversation.ChatLog, veto, hold_later: bool = True) -> Delegated:
     """Hand a whole sentence to Home Assistant's own commands (the "prefer handling commands locally" fast
     path, run from here instead of from the pipeline). `veto(intent_name, entities)` may refuse an intent
-    before it runs; entities are what it would act on. If those can't be worked out, it is refused."""
+    before it runs; entities are what it would act on. If those can't be worked out, it is refused.
+    A command for later ("unlock the front door in 5 minutes") is held back with reason "later" and the command
+    in `later`, to be checked first: Home Assistant runs it later with no one there to hear it."""
     out = Delegated()
 
     def check(result) -> bool:
         out.recognized = result.intent.name
+        command = result.entities.get("conversation_command")
+        if hold_later and result.intent.name == "HassStartTimer" and command is not None:
+            out.vetoed, out.reason, out.later = result.intent.name, "later", str(command.value).strip()
+            return True
         try:
             entities = _targets(hass, result) or []
         except Unavailable:
@@ -149,6 +155,7 @@ class Delegated:
     recognized: str | None = None                     # the intent its strict matcher found, if any
     vetoed: str | None = None                         # refused by the veto before it ran
     reason: str | None = None                         # why: "guest", "admin", "defer" (ours answers better), …
+    later: str | None = None                          # the command held back for later (reason "later")
 
     @property
     def declined_match(self) -> bool:

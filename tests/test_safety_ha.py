@@ -66,3 +66,83 @@ async def test_still_acts(h, arch, text):
         assert not [c for c in h.calls if str(c[1]) in ("unlock", "open_cover")]
     else:
         assert sorted(e for c in h.calls for e in (c[2] if isinstance(c[2], list) else [c[2]])) == ACTS[text]
+
+
+# Commands for later are checked when they are asked for, with Home Assistant's strict matching, and run later
+# exactly as checked. Letting people in, guest mode and network power are never scheduled, by Better Assistant's
+# own "in 5 minutes" or by Home Assistant's: nobody may be there when it happens. ("turn off the front door" is
+# Home Assistant's way of unlocking it.) Native first, Home Assistant schedules these before Better Assistant
+# hears them; Better Assistant's agent then runs them later, and refuses (test_native_later_runs_safely).
+NEVER_SCHEDULED = ["turn off the front door in 5 minutes", "turn the front door off in an hour",
+                   "turn on the garage door for 10 minutes", "turn off the garage door in 5 minutes",
+                   "turn off the frunt door in 5 minutes", "unlock the front door in 5 minutes",
+                   "open the garage door in 10 minutes", "in 5 minutes unlock the front door"]
+
+
+def _later(h):
+    """Commands waiting to run later: Better Assistant's and Home Assistant's."""
+    from homeassistant.components.intent.const import TIMER_DATA
+    native = [t.conversation_command for t in h.hass.data[TIMER_DATA].timers.values() if t.conversation_command]
+    return [k for k in h.skills._timers if k.startswith("later:")] + native
+
+
+async def _run_native_later(h):
+    from homeassistant.components.intent.const import TIMER_DATA
+    manager = h.hass.data[TIMER_DATA]
+    for timer_id in list(manager.timers):
+        timer = manager.timers.pop(timer_id)
+        if timer.conversation_command:
+            await manager._async_run_conversation_command(timer)
+    await h.hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("text", NEVER_SCHEDULED)
+async def test_never_scheduled(h, text):
+    out = await pipeline_say(h, text, ARCH_B)
+    assert _later(h) == [], out
+    assert h.calls == [], h.calls
+
+
+@pytest.mark.parametrize("text", NEVER_SCHEDULED)
+async def test_native_later_runs_safely(h, text):
+    await pipeline_say(h, text, ARCH_A)
+    await _run_native_later(h)
+    assert h.calls == [], h.calls
+
+
+@pytest.mark.parametrize("arch", [ARCH_A, ARCH_B])
+async def test_native_later_still_works(h, arch):
+    out = await pipeline_say(h, "turn off the kitchen lights in 5 minutes", arch)
+    assert h.calls == [] and _later(h), out
+    await _run_native_later(h)
+    assert sorted(c[2][0] if isinstance(c[2], list) else c[2] for c in h.calls) == \
+        ["light.kitchen_ceiling", "light.kitchen_under_cabinet"], h.calls
+
+
+async def test_later_runs_what_was_checked(h, monkeypatch):
+    from custom_components.better_assistant import house
+    waiting = []
+    monkeypatch.setattr(house, "async_call_later", lambda hass, seconds, go: waiting.append(go) or (lambda: None))
+    out = await pipeline_say(h, "turn on the hallway light for 10 minutes", ARCH_B)
+    assert len(waiting) == 1, out
+    assert [str(c[1]) for c in h.calls] == ["turn_on"], h.calls
+    h.calls.clear()
+    waiting[0](None)
+    await h.hass.async_block_till_done()
+    assert [(str(c[1]), c[2]) for c in h.calls] in ([("turn_off", "light.hallway")], [("turn_off", ["light.hallway"])]), h.calls
+
+
+@pytest.mark.parametrize("text", ["turn off the network rack in 5 minutes", "in 10 minutes turn off the nas"])
+async def test_network_power_never_switched_later(tmp_path, text):
+    from households import build_household, rivera
+    from households import stop as stop_household
+    home = await build_household(tmp_path, rivera())
+    try:
+        for arch in (ARCH_A, ARCH_B):
+            await pipeline_say(home, text, arch, satellite_id="assist_satellite.kitchen_voice_assist_satellite")
+            await _run_native_later(home)
+            for go in list(home.skills._timers.values()):
+                go()                                         # cancel Better Assistant's: none expected
+        assert home.calls == [], home.calls
+    finally:
+        await stop_household(home)

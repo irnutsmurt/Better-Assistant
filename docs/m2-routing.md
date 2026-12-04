@@ -120,6 +120,18 @@ is outside our control. Exposure, enforced by Home Assistant, is the only guard 
 | A ringing alarm stops on anything said to that speaker | **no** | yes |
 | A one-shot passphrase is never handed to Home Assistant's command matcher | **no** | yes |
 | Acknowledgement style for Home Assistant's own commands | **no** (its words) | yes |
+| Commands for later ("… in 5 minutes", "… for 10 minutes") never unlock, open a door, gate or garage, touch an alarm, guest mode or network power | yes, when they run: Home Assistant schedules them, then hands them to this agent, which doesn't do them (nobody hears that) | yes, refused when asked |
+
+### Commands for later
+
+Home Assistant 2026.11 schedules "turn off the kitchen lights in 5 minutes" by itself (its timer intent with a
+command) and later hands the command to the agent of the pipeline that heard it, this one, with nobody
+listening. Better Assistant's own "… for 10 minutes" works the same way. Both are checked when they are asked
+for: Home Assistant's strict reading of the command, and its near-miss reading, must not touch a lock, door,
+gate, garage, alarm, valve, siren, the guest mode switch or (for "off") network power. Otherwise the reply is
+"I don't schedule locks, doors, …". Better Assistant's own later commands run exactly what was checked, never
+Home Assistant's near-miss matcher. Fixed in 0.2.12b5: before it, "unlock the front door in 5 minutes" (B) and
+"turn on the garage door for 10 minutes" (both) acted later on an exposed lock or garage door.
 
 Sentence-trigger automations run before any agent in both. Pipeline debug history keeps the transcript in
 both.

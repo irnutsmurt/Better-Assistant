@@ -22,6 +22,23 @@ An automation can only be switched off as a whole, so it is only as ready as its
 Sentence triggers run before Better Assistant, so a duplicate automation hides Better Assistant's
 version until it is turned off.
 
+## Open questions carried forward
+
+**Exposure is not applied the same way everywhere (M5).** Home Assistant's own commands act only on devices
+exposed to Assist. Better Assistant's own TV, bed and camera skills act on the devices picked on their
+settings pages, exposed or not (the TV remote, bed firmness and presets, camera cast targets). Picking a
+device there is a deliberate choice, so that may be right, but it should be one rule, shown in the app.
+What is already true: those pickers only accept media players, number/select entities and cameras, so they can
+never hold a lock, door or the guest mode switch; guest mode blocks showing cameras, bed sleep data and bed
+status; room commands never include sensitive devices or the guest mode switch. Open for M5 (who is
+speaking): whether guests may adjust the bed and TV, and per-person limits.
+
+**Non-native English and imperfect transcription (later, not dropped).** M2 measured how speech-to-text
+mishears native speakers and kept only general fixes (fillers, word order, near-miss names for safe devices).
+Different speaking styles, accents, non-native grammar and Whisper's mistakes on them are a goal, to be
+measured with its own phrasings once M3's follow-up questions exist (asking back is the safe answer to a
+garbled request). Never by loosening the rules for locks, doors and guest mode.
+
 ## Missing capabilities, by milestone
 
 | Capability | Milestone | Found automatically from | Notes |
