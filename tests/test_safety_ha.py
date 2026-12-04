@@ -146,3 +146,73 @@ async def test_network_power_never_switched_later(tmp_path, text):
         assert home.calls == [], home.calls
     finally:
         await stop_household(home)
+
+
+# ... and checked again when they run: what is exposed, excluded from rooms and protected then, not when asked.
+@pytest.fixture
+def waiting(monkeypatch):
+    from custom_components.better_assistant import house
+    calls = []
+    monkeypatch.setattr(house, "async_call_later", lambda hass, seconds, go: calls.append(go) or (lambda: None))
+    return calls
+
+
+async def _due(h, waiting):
+    for go in waiting:
+        go(None)
+    waiting.clear()
+    await h.hass.async_block_till_done()
+
+
+def _switched(h):
+    return sorted(e for c in h.calls for e in (c[2] if isinstance(c[2], list) else [c[2]]))
+
+
+async def test_later_respects_exposure_when_due(h, waiting):
+    from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+    await pipeline_say(h, "turn on the hallway light for 10 minutes", ARCH_B)
+    h.calls.clear()
+    async_expose_entity(h.hass, "conversation", "light.hallway", False)
+    await _due(h, waiting)
+    assert h.calls == []
+
+
+@pytest.mark.parametrize("arch", [ARCH_A, ARCH_B])
+async def test_later_room_respects_exclusions_when_due(tmp_path, arch, monkeypatch):
+    from households import build_household, rivera
+    from households import stop as stop_household
+    home = await build_household(tmp_path, rivera())
+    try:
+        await pipeline_say(home, "turn off the kitchen in 5 minutes", arch,
+                           satellite_id="assist_satellite.living_room_voice_assist_satellite")
+        assert len(_later(home)) == 1 and home.calls == []
+        section = home.skills._section
+        monkeypatch.setattr(home.skills, "_section", lambda name: {
+            **section(name), "room_exclude": ["light.kitchen_ceiling"]} if name == "rooms_lights" else section(name))
+        await _run_native_later(home)
+        assert _switched(home) == ["light.kitchen_under_cabinet"], home.calls
+    finally:
+        await stop_household(home)
+
+
+async def test_later_respects_protection_when_due(h, waiting, monkeypatch):
+    await pipeline_say(h, "turn on the coffee plug for 10 minutes", ARCH_B)
+    assert _switched(h) == ["switch.kitchen_coffee_plug"]
+    h.calls.clear()
+    section = h.skills._section
+    monkeypatch.setattr(h.skills, "_section", lambda name: {**section(name), "protected": [
+        *section(name).get("protected", []), "switch.kitchen_coffee_plug"]} if name == "guest_mode" else section(name))
+    await _due(h, waiting)
+    assert h.calls == []
+
+
+@pytest.mark.parametrize("arch", [ARCH_A, ARCH_B])
+@pytest.mark.parametrize("text, switched", [("turn off the coffee plug in 5 minutes", ["switch.kitchen_coffee_plug"]),
+                                            ("turn on the hallway light for 10 minutes", ["light.hallway"]),
+                                            ("turn the kitchen lights off in an hour",
+                                             ["light.kitchen_ceiling", "light.kitchen_under_cabinet"])])
+async def test_ordinary_later_commands_work(h, waiting, arch, text, switched):
+    out = await pipeline_say(h, text, arch)
+    await _due(h, waiting)
+    await _run_native_later(h)
+    assert sorted(set(_switched(h))) == switched, (out, h.calls)
