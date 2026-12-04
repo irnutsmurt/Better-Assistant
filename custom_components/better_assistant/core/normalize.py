@@ -33,6 +33,15 @@ _REWRITES = [
     (re.compile(r"\b(?:more loud(?:er)?|loud more|more high|higher volume)\b", re.I), "louder"),
     (re.compile(r"\b(?:less loud|more quiet|more low|lower volume|more soft|softer)\b", re.I), "quieter"),
     (re.compile(r"\bwhich time\b", re.I), "what time"),
+    # words that don't change a request: "is guest mode still on", "open up the garage", "a little louder"
+    (re.compile(r"\b(?:still|currently|at the moment)\b ?", re.I), ""),
+    (re.compile(r"\bopen up\b", re.I), "open"),
+    (re.compile(r"\b(?:a little bit|a (?:little|bit)) (?=(?:louder|quieter|softer|warmer|cooler|brighter|darker|dimmer|"
+                r"hotter|colder)\b)", re.I), ""),
+    (re.compile(r"\b(darker|dimmer|brighter|warmer|cooler) in here$", re.I), r"\1"),
+    # spoken input numbers: "hdmi one" -> "hdmi 1"
+    (re.compile(r"\bhdmi (one|two|three|four)\b", re.I),
+     lambda m: "hdmi " + {"one": "1", "two": "2", "three": "3", "four": "4"}[m.group(1).lower()]),
     (re.compile(r"\b(?:telephone|mobile phone|mobile|cell ?phone|smartphone)\b", re.I), "phone"),
     (re.compile(r"\b(?:air condition(?:er|ing)?|aircon|a\.c\.|a c)\b", re.I), "ac"),
     (re.compile(r"co₂|\bc\.? ?[o0]\.? ?(?:2|two)\b\.?|\bc-o-2\b", re.I), "co2"),   # "C.O.2", "CO₂", "C02"

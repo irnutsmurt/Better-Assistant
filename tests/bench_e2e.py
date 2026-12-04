@@ -38,7 +38,7 @@ def outcome(row, rec, out, switched):
     path = (rec or {}).get("path")
     if out.get("error") or (rec is None and not out.get("processed_locally")):
         return "error"
-    if rec is None or (path or "").startswith("native") or out.get("processed_locally"):
+    if rec is None or (path or "").startswith("native") or path == "tidied" or out.get("processed_locally"):
         return "native"
     if rec.get("intent") == expected:
         return "correct"

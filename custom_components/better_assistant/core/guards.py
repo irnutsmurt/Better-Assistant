@@ -39,7 +39,7 @@ HOUSEHOLD = re.compile(
     r"(what|which)( things?)? (do )?i have|i have (on|next|tomorrow|today|this)|coming up|what('ve| have) i got|"
     r"next thing i have|asked you to remember|told you (to )?remember|keep for me|you keep|"
     r"(are you )?able to do|can you do|you (know|can) (do|make)|(can|should) i ask|ask (to )?you|use you|"
-    r"talk(ing)? to you|is speaking|who am i|snooze|stopwatch|timer|it count|did i put|where (did i put|are my)|"
+    r"talk(ing)? to you|is speaking|who am i|snooze|stopwatch|timer|it count|did i put|where (did i put|are my|'?s my|is my)|"
     r"too (hot|cold|warm|dark|bright|loud|quiet)\b|remember me|tell (him|her|them)\b|"
     r"(a|my|the) (meeting|appointment)\b)",
     re.I)
