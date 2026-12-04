@@ -129,8 +129,10 @@ command) and later hands the command to the agent of the pipeline that heard it,
 listening. Better Assistant's own "… for 10 minutes" works the same way. Both are checked when they are asked
 for: Home Assistant's strict reading of the command, and its near-miss reading, must not touch a lock, door,
 gate, garage, alarm, valve, siren, the guest mode switch or (for "off") network power. Otherwise the reply is
-"I don't schedule locks, doors, …". Better Assistant's own later commands run exactly what was checked, never
-Home Assistant's near-miss matcher. Fixed in 0.2.12b5: before it, "unlock the front door in 5 minutes" (B) and
+"I don't schedule locks, doors, …". Better Assistant's own later commands are checked again when they run (what is exposed, excluded from
+rooms and protected then decides) and run only if they touch nothing more than when asked, never through Home
+Assistant's near-miss matcher. Home Assistant's own later commands reach this agent when due and go through
+all of its checks as a new request. Fixed in 0.2.12b5 and stable 0.2.11.1 (checked again when due: 0.2.12b6): before it, "unlock the front door in 5 minutes" (B) and
 "turn on the garage door for 10 minutes" (both) acted later on an exposed lock or garage door.
 
 Sentence-trigger automations run before any agent in both. Pipeline debug history keeps the transcript in
