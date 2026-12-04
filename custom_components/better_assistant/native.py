@@ -43,6 +43,7 @@ class Unavailable(Exception):
 class Found:
     kind: str                      # TRIGGER or INTENT
     intent: str | None = None      # the intent's name, for INTENT
+    entities: tuple[str, ...] = () # what it would act on, for INTENT (empty when it names no device)
 
 
 async def _call(func, hass: HomeAssistant, user_input, chat_log, **kwargs):
@@ -85,17 +86,19 @@ async def async_check(hass: HomeAssistant, user_input: conversation.Conversation
     result = seen[0]
     if getattr(result, "unmatched_entities", None):
         return None
-    if not _targets_exist(hass, result):
+    entities = _targets(hass, result)
+    if entities is None:
         return None
-    return Found(INTENT, result.intent.name)
+    return Found(INTENT, result.intent.name, tuple(entities))
 
 
-def _targets_exist(hass: HomeAssistant, result) -> bool:
-    """For a command naming a device, area or floor: is there an exposed device it applies to?
-    Recognition alone accepts "turn on the garage lights" in a house with no garage lights."""
+def _targets(hass: HomeAssistant, result) -> list[str] | None:
+    """For a command naming a device, area or floor: the exposed devices it applies to, or None if there are
+    none (recognition alone accepts "turn on the garage lights" in a house with no garage lights). An empty
+    list for commands that name no device (a timer, a list)."""
     slots = {name: ent.value for name, ent in result.entities.items()}
     if not any(k in slots for k in ("name", "area", "floor")):
-        return True                                          # no target to look up (a timer, a list, ...)
+        return []
     name = slots.get("name")
     domains = slots.get("domain")
     classes = slots.get("device_class")
@@ -105,9 +108,10 @@ def _targets_exist(hass: HomeAssistant, result) -> bool:
             domains={domains} if isinstance(domains, str) else (set(domains) if domains else None),
             device_classes={classes} if isinstance(classes, str) else (set(classes) if classes else None),
             assistant=conversation.DOMAIN, allow_duplicate_names=True)
-        return intent.async_match_targets(hass, constraints).is_match
+        match = intent.async_match_targets(hass, constraints)
     except Exception as err:  # noqa: BLE001
         raise Unavailable("target check") from err
+    return [state.entity_id for state in match.states] if match.is_match else None
 
 
 async def async_run(hass: HomeAssistant, found: Found, user_input: conversation.ConversationInput,
